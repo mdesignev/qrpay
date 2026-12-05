@@ -1,0 +1,37 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { btn } from "@/components/brand";
+import { getSession } from "@/lib/data";
+import { siteUrl } from "@/lib/env";
+import { PLANS } from "@/lib/plans";
+import { LogoForm, ProfileForm } from "./settings-client";
+
+export const metadata: Metadata = { title: "الإعدادات" };
+
+export default async function SettingsPage() {
+  const session = (await getSession())!;
+  const m = session.merchant!;
+  return (
+    <div className="flex flex-col gap-5">
+      <h1 className="text-2xl font-bold">الإعدادات</h1>
+      <ProfileForm merchant={m} base={siteUrl()} />
+      <LogoForm logoUrl={m.logo_url} name={m.business_name} />
+      <section aria-labelledby="plan" className="flex flex-wrap items-center justify-between gap-4 rounded-[20px] bg-white p-5">
+        <div>
+          <h2 id="plan" className="font-bold">
+            الباقة: <span className="ltr">{PLANS[m.plan].name}</span>
+          </h2>
+          <p className="mt-1 text-sm text-ink-2">
+            {m.verified ? "حسابك موثّق ✓" : "التوثيق بيتم بعد مراجعة بيانات البيزنس من فريقنا."}
+          </p>
+        </div>
+        <Link href="/pricing" className={btn.secondary}>
+          الباقات
+        </Link>
+      </section>
+      <p className="text-sm text-muted">
+        مسجّل بـ <span className="ltr">{session.email ?? session.phone}</span>
+      </p>
+    </div>
+  );
+}

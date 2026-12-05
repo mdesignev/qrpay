@@ -1,36 +1,75 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# QRPAY — كل محافظك في كود واحد
 
-## Getting Started
+Branded payment pages and QR codes for Egyptian businesses. One QR lists the merchant's InstaPay, Vodafone Cash, Orange Cash and e& Cash, and customers pay straight into the merchant's account.
 
-First, run the development server:
+> **QRPAY never receives, holds or moves money.** It displays receiving details the merchant owns. See the [whitepaper](docs/whitepaper.en.md) ([عربي](docs/whitepaper.ar.md)).
+
+| Merchant onboarding | Dashboard | Customer payment page |
+| --- | --- | --- |
+| ![](docs/screens/j-3-wallet-detect.png) | ![](docs/screens/j-6-dashboard.png) | ![](docs/screens/j-10-pay-copied.png) |
+
+## Docs
+
+- [Whitepaper — English](docs/whitepaper.en.md) · [الورقة البيضاء — عربي](docs/whitepaper.ar.md)
+- [Wireframes, sitemap and user journeys](docs/wireframes.md)
+- [Database schema](supabase/migrations/20261205000000_init.sql)
+
+## Stack
+
+Next.js 16 (App Router, Server Actions) · React 19 · Tailwind CSS 4 · Supabase (Postgres, Auth, Storage) · `qrcode`. Arabic-first, RTL, installable PWA.
+
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local   # leave Supabase empty for demo mode
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+**Demo mode** (no Supabase keys) uses in-memory sample data:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `/demo` — customer payment page
+- `/onboarding` — the 5-step merchant journey
+- `/dashboard` — merchant area, no login needed
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Connect Supabase
 
-## Learn More
+1. Create a Supabase project.
+2. Run the migration: `supabase db push`, or paste `supabase/migrations/20261205000000_init.sql` into the SQL editor.
+3. Auth → enable **Email OTP**. For phone login, configure an SMS provider and set `NEXT_PUBLIC_AUTH_CHANNEL=phone`.
+4. Put the project URL and anon key in `.env.local`, and set `NEXT_PUBLIC_SITE_URL` to your production domain **before printing any QR**.
 
-To learn more about Next.js, take a look at the following resources:
+## Structure
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```
+src/app/
+  page.tsx                 landing
+  pricing/ legal/[doc]/    marketing + draft legal pages
+  login/                   one-time-code login
+  onboarding/              5-step journey (one question per screen)
+  dashboard/               home tiles · wallets · qr · settings
+  [slug]/                  public customer payment page
+  actions.ts               all server actions
+src/lib/
+  methods.ts               wallet catalogue, validation, auto-detection
+  data.ts                  data layer (Supabase or demo store)
+  slug.ts                  link rules + Arabic → Latin suggestion
+src/components/            brand, tiles/icons, QR card, smart wallet field
+supabase/migrations/       schema, RLS, plan-limit trigger, public RPCs
+docs/                      whitepaper (AR/EN), wireframes, screenshots
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Security model
 
-## Deploy on Vercel
+- Row-level security on every table. Anonymous users can only call `get_public_page` and `log_page_event`.
+- The free-plan limit (2 wallets) is enforced by a database trigger.
+- Merchants can't change their own `plan` or `verified` flag (trigger).
+- InstaPay payment links are only accepted from `ipn.eg` / `instapay.eg`, checked in both the app and the database.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Before launch
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- [ ] Written legal opinion from an Egyptian fintech lawyer on the non-custodial position
+- [ ] Final pricing (plan prices are placeholders)
+- [ ] Final legal pages (current ones are drafts)
+- [ ] Manual merchant verification process for the Verified badge
+- [ ] Check the brand name and `.eg` domain availability
