@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { updateMerchant, uploadLogo, type FormState } from "@/app/actions";
 import { FormError, btn, field } from "@/components/brand";
 import { ProfileFields } from "@/components/profile-fields";
@@ -29,8 +29,9 @@ export function ProfileForm({ merchant, base }: { merchant: Merchant; base: stri
 
 export function LogoForm({ logoUrl, name }: { logoUrl: string | null; name: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(uploadLogo, undefined);
+  const [file, setFile] = useState("");
   return (
-    <form action={action} className="flex flex-col gap-4 rounded-[20px] bg-white p-5">
+    <form action={action} className="flex flex-col gap-4 rounded-[24px] bg-white p-5">
       <h2 className="font-bold">الشعار</h2>
       <div className="flex flex-wrap items-center gap-4">
         {logoUrl ? (
@@ -41,10 +42,24 @@ export function LogoForm({ logoUrl, name }: { logoUrl: string | null; name: stri
             {name.slice(0, 1)}
           </span>
         )}
-        <label className={`${field.label} flex-1`}>
-          صورة PNG أو JPG، أقل من 1 ميجا
-          <input name="logo" type="file" accept="image/png,image/jpeg,image/webp" className="text-sm font-normal" />
-        </label>
+        <div className="flex flex-1 flex-col gap-1.5">
+          {/* The native file button speaks the browser's language; this one speaks Arabic. */}
+          <input
+            id="logo-file"
+            name="logo"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="peer sr-only"
+            onChange={(e) => setFile(e.currentTarget.files?.[0]?.name ?? "")}
+          />
+          <label
+            htmlFor="logo-file"
+            className="inline-flex min-h-11 w-fit cursor-pointer items-center rounded-full border-2 border-night px-5 text-sm font-bold peer-focus-visible:outline peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue hover:bg-cloud"
+          >
+            اختار صورة
+          </label>
+          <span className={field.hint}>{file ? <span className="ltr">{file}</span> : "PNG أو JPG، أقل من 1 ميجا"}</span>
+        </div>
       </div>
       <FormError message={state?.error} />
       {state?.ok && (

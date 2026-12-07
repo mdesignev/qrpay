@@ -13,7 +13,7 @@ export default async function SettingsPage() {
   const m = session.merchant!;
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-2xl font-bold">الإعدادات</h1>
+      <h1 className="font-display text-5xl">الإعدادات</h1>
       <ProfileForm merchant={m} base={siteUrl()} />
       <LogoForm logoUrl={m.logo_url} name={m.business_name} />
       <section aria-labelledby="plan" className="flex flex-wrap items-center justify-between gap-4 rounded-[20px] bg-white p-5">

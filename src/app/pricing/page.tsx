@@ -1,75 +1,42 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { btn } from "@/components/brand";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
-import { PLANS } from "@/lib/plans";
+import { ADDON_PRICE_YEARLY, GRACE_HOURS } from "@/lib/plans";
+import { PlansGrid } from "./plans-grid";
 
 export const metadata: Metadata = { title: "الأسعار" };
-
-const extras = [
-  "كيت طباعة مطبوع ومتوصّل (ستاند أكريليك + ستيكرز)",
-  "تصميم QR وصفحة دفع مخصوصة من فريق التصميم",
-  "إدخال المنيو أو الكتالوج نيابةً عنك",
-];
 
 export default function PricingPage() {
   return (
     <>
-      <SiteHeader />
-      <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-14">
-        <h1 className="text-4xl font-bold">باقات بسيطة، من غير عمولة على تحويلاتك</h1>
-        <p className="mt-3 max-w-2xl text-lg text-ink-2">
-          بتدفع اشتراك ثابت. إحنا مش بناخد نسبة من أي تحويل، لأن الفلوس مش بتعدّي علينا أصلاً.
-        </p>
-
-        <div className="mt-10 grid gap-4 md:grid-cols-3">
-          {Object.values(PLANS).map((p) => {
-            const featured = p.id === "pro";
-            return (
-              <section
-                key={p.id}
-                aria-labelledby={`plan-${p.id}`}
-                className={`flex flex-col gap-5 rounded-[24px] p-7 ${featured ? "bg-night text-white" : "bg-white"}`}
-              >
-                <div>
-                  <h2 id={`plan-${p.id}`} className="ltr text-start font-display text-2xl font-bold">
-                    {p.name}
-                  </h2>
-                  <p className={`mt-2 text-xl font-bold ${featured ? "text-mint" : "text-blue"}`}>{p.priceLabel}</p>
-                </div>
-                <ul className="flex flex-col gap-2.5">
-                  {p.features.map((f) => (
-                    <li key={f} className="flex gap-2">
-                      <span aria-hidden="true" className={featured ? "text-mint" : "text-blue"}>
-                        ✓
-                      </span>
-                      {f}
-                    </li>
-                  ))}
-                </ul>
-                <Link
-                  href="/login"
-                  className={`mt-auto ${featured ? `${btn.primary} bg-mint text-night hover:bg-white` : btn.secondary}`}
-                >
-                  {p.id === "free" ? "ابدأ مجاناً" : "ابدأ وارقّي بعدين"}
-                </Link>
-              </section>
-            );
-          })}
-        </div>
-
-        <section aria-labelledby="extras" className="mt-12 rounded-[24px] bg-white p-7">
-          <h2 id="extras" className="text-xl font-bold">
-            خدمات بتدفعها مرة واحدة
+      <SiteHeader tone="cobalt" />
+      <main id="main" className="flex flex-1 flex-col">
+        <section className="bg-blue text-white">
+          <div className="mx-auto flex max-w-6xl flex-col gap-4 px-5 pb-8 pt-8">
+            <h1 className="font-display text-[56px] leading-[1.05] sm:text-[76px]">اختار خطتك</h1>
+            <p className="max-w-xl text-lg leading-relaxed">
+              اشتراك ثابت، ومن غير أي نسبة على تحويلاتك، لأن الفلوس أصلاً مش بتعدّي علينا.
+            </p>
+          </div>
+        </section>
+        <section style={{ background: "linear-gradient(var(--color-blue) 0 170px, var(--color-cloud) 170px)" }}>
+          <div className="mx-auto max-w-6xl px-5 pb-16">
+            <PlansGrid />
+          </div>
+        </section>
+        <section aria-labelledby="notes" className="mx-auto w-full max-w-6xl px-5 pb-20">
+          <h2 id="notes" className="sr-only">
+            تفاصيل الاشتراك
           </h2>
-          <ul className="mt-4 grid gap-2 sm:grid-cols-3">
-            {extras.map((e) => (
-              <li key={e} className="rounded-xl bg-cloud p-4 leading-relaxed">
-                {e}
-              </li>
-            ))}
+          <ul className="grid gap-3 text-ink-2 md:grid-cols-2">
+            <li className="rounded-[22px] bg-white p-5 leading-relaxed">
+              أي إضافة من متجر الإضافات بـ {ADDON_PRICE_YEARLY} ج.م في السنة، ومتاحة في خطة التيميت.
+            </li>
+            <li className="rounded-[22px] bg-white p-5 leading-relaxed">الأسعار شاملة ضريبة القيمة المضافة 14%.</li>
+            <li className="rounded-[22px] bg-white p-5 leading-relaxed">الدفع عن طريق فوري أو تحويل.</li>
+            <li className="rounded-[22px] bg-white p-5 leading-relaxed">
+              لو التجديد اتأخر، صفحتك بتفضل شغالة {GRACE_HOURS} ساعة لحد ما تدفع.
+            </li>
           </ul>
-          <p className="mt-4 text-sm text-muted">الأسعار النهائية بتتحدد بعد مراجعة خطة التسعير.</p>
         </section>
       </main>
       <SiteFooter />

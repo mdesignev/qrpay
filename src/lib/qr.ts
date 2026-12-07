@@ -1,10 +1,10 @@
 import QRCode from "qrcode";
 
-/** SVG QR code. Error correction "Q" leaves room for a centred logo. */
-export async function qrSvg(text: string, dark = "#0B1230", light = "#FFFFFF") {
+/** SVG QR code. Error correction "H" (30%) leaves room for a centred logo. */
+export async function qrSvg(text: string, dark = "#0B1A8C", light = "#FFFFFF") {
   return QRCode.toString(text, {
     type: "svg",
-    errorCorrectionLevel: "Q",
+    errorCorrectionLevel: "H",
     margin: 1,
     color: { dark, light },
   });

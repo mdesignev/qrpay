@@ -29,14 +29,14 @@ function seed(): Store {
     merchant: {
       id,
       slug: "demo",
-      business_name: "كافيه التجربة",
+      business_name: "قهوة الحارة",
       account_holder_name: "محمد أحمد",
       category: "مطعم / كافيه",
       city: "القاهرة",
       logo_url: null,
-      brand_color: "#0B1230",
+      brand_color: "#1D3BFF",
       cta_text: "ادفع بمحفظتك",
-      plan: "free",
+      plan: "pro",
       verified: true,
     },
     methods: [

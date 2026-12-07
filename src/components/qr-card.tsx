@@ -12,7 +12,22 @@ export const TEMPLATES: { id: QrTemplate; name: string; hint: string }[] = [
   { id: "screen", name: "شاشة", hint: "16:9 عرضي" },
 ];
 
-export function QrImage({ text, dark = "#0B1230", className }: { text: string; dark?: string; className?: string }) {
+/** Share of the QR's width the centre logo may take. With error correction H (≈30% recoverable)
+ *  a 22%-wide plate covers under 5% of the modules and never touches the three finder squares. */
+export const LOGO_SHARE = 0.22;
+
+export function QrImage({
+  text,
+  dark = "#0B1A8C",
+  className,
+  logo,
+}: {
+  text: string;
+  dark?: string;
+  className?: string;
+  /** Image URL for the centre logo, or a single letter to show on a sun plate. */
+  logo?: { src: string | null; initial: string } | null;
+}) {
   const [svg, setSvg] = useState<string>("");
   useEffect(() => {
     let live = true;
@@ -22,13 +37,26 @@ export function QrImage({ text, dark = "#0B1230", className }: { text: string; d
     };
   }, [text, dark]);
   return (
-    <div
-      role="img"
-      aria-label="كود QR لصفحة الدفع"
-      className={className}
-      // qrcode returns a self-contained, trusted SVG string.
-      dangerouslySetInnerHTML={{ __html: svg }}
-    />
+    <div role="img" aria-label="كود QR لصفحة الدفع" className={`relative ${className ?? ""}`}>
+      {/* qrcode returns a self-contained, trusted SVG string. */}
+      <div className="h-full w-full [&_svg]:h-full [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: svg }} />
+      {logo && (
+        <span
+          aria-hidden="true"
+          className="absolute left-1/2 top-1/2 flex aspect-square -translate-x-1/2 -translate-y-1/2 items-center justify-center overflow-hidden rounded-[18%] bg-white p-[3%]"
+          style={{ width: `${LOGO_SHARE * 100}%` }}
+        >
+          {logo.src ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={logo.src} alt="" className="h-full w-full object-contain" />
+          ) : (
+            <span className="flex h-full w-full items-center justify-center rounded-[14%] bg-sun font-display text-[0.9em] leading-none text-night">
+              {logo.initial}
+            </span>
+          )}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -66,26 +94,20 @@ export function QrCard(p: CardProps) {
       }}
     >
       <div className="flex flex-col items-center gap-2 text-center" style={{ maxWidth: wide ? 220 : undefined }}>
-        {p.showLogo &&
-          (p.logoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={p.logoUrl} alt="" className="h-12 w-12 rounded-xl bg-white object-contain p-1" />
-          ) : (
-            <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-[10px] text-muted">
-              الشعار
-            </span>
-          ))}
         <span className="text-lg font-bold leading-tight">{p.businessName}</span>
         {!square && <span className="text-2xl font-bold leading-tight">{p.ctaText}</span>}
       </div>
       <div className="flex flex-col items-center gap-2">
         <div className="rounded-2xl bg-white p-2.5">
-          <QrImage text={p.url} className={wide ? "h-[180px] w-[180px]" : square ? "h-[190px] w-[190px]" : "h-[170px] w-[170px]"} />
+          <QrImage
+            text={p.url}
+            logo={p.showLogo ? { src: p.logoUrl, initial: p.businessName.slice(0, 1) } : null}
+            className={wide ? "h-[180px] w-[180px]" : square ? "h-[190px] w-[190px]" : "h-[170px] w-[170px]"} />
         </div>
         {square && <span className="text-base font-bold">{p.ctaText}</span>}
         <span className="text-center text-[11px] leading-snug opacity-90">{p.methodNames.join(" · ")}</span>
         {p.verified && <span className="text-[11px] font-bold opacity-90">✓ تاجر موثّق</span>}
-        {p.watermark && <span className="ltr font-display text-[10px] opacity-70">by QRPAY</span>}
+        {p.watermark && <span className="ltr font-num text-[10px] opacity-70">by QRPAY</span>}
       </div>
     </div>
   );

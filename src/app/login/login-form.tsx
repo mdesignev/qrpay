@@ -24,7 +24,7 @@ export function LoginForm({ channel, next, demo }: { channel: "email" | "phone";
             autoComplete="one-time-code"
             required
             maxLength={8}
-            className={`${field.input} ltr text-center font-display text-2xl tracking-[0.4em]`}
+            className={`${field.input} ltr text-center font-num text-2xl tracking-[0.4em]`}
           />
         </label>
         <FormError message={verified?.error} />
