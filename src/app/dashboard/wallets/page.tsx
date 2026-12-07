@@ -12,10 +12,10 @@ export default async function WalletsPage() {
 
   return (
     <div className="mx-auto flex max-w-md flex-col gap-4">
-      <div className="flex items-baseline justify-between">
-        <h1 className="text-2xl font-bold">محافظك</h1>
+      <div className="flex items-end justify-between">
+        <h1 className="font-display text-5xl">محافظك</h1>
         <span className="text-sm text-muted">
-          {methods.length} من {limit > 10 ? "∞" : limit}
+          {methods.length} من {Number.isFinite(limit) ? limit : "∞"}
         </span>
       </div>
 

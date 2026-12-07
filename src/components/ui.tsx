@@ -112,12 +112,12 @@ export function Icon({ name, size = 24, className }: { name: IconName; size?: nu
 }
 
 const tileBase =
-  "group flex min-h-24 w-full flex-col items-start justify-between gap-3 rounded-[22px] p-4 text-start transition active:scale-[0.98]";
+  "group flex min-h-28 w-full flex-col items-start justify-between gap-3 rounded-[26px] p-4 text-start transition active:scale-[0.98]";
 const tileTone = {
   light: "bg-white text-night hover:ring-2 hover:ring-blue",
-  dark: "bg-night text-white hover:bg-[#151e45]",
+  dark: "bg-night text-white hover:bg-blue",
   blue: "bg-blue text-white hover:bg-blue-dark",
-  mint: "bg-mint text-night hover:brightness-95",
+  mint: "bg-sun text-night hover:brightness-95",
 };
 
 type TileProps = {
@@ -178,7 +178,7 @@ export function Progress({ step, total }: { step: number; total: number }) {
       aria-valuemax={total}
       aria-valuenow={step}
       aria-label={`الخطوة ${step} من ${total}`}
-      className="h-1.5 w-full overflow-hidden rounded-full bg-line-soft"
+      className="h-2.5 w-full overflow-hidden rounded-full bg-line"
     >
       <div className="h-full rounded-full bg-blue transition-all duration-300" style={{ width: `${(step / total) * 100}%` }} />
     </div>

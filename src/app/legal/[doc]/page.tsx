@@ -40,7 +40,7 @@ export default async function LegalPage({ params }: PageProps<"/legal/[doc]">) {
     <>
       <SiteHeader />
       <main id="main" className="mx-auto w-full max-w-3xl flex-1 px-4 py-14">
-        <h1 className="text-3xl font-bold">{d.title}</h1>
+        <h1 className="font-display text-5xl">{d.title}</h1>
         <p className="mt-3 rounded-xl border border-warn-line bg-warn-bg px-4 py-3 text-sm text-warn-ink">
           مسودة أولية للمراجعة القانونية، وليست النسخة النهائية.
         </p>

@@ -98,7 +98,7 @@ export async function updateMerchant(_: FormState, fd: FormData): Promise<FormSt
   const parsed = readProfile(fd);
   if ("error" in parsed) return { error: parsed.error };
   const cta_text = str(fd, "cta_text") || "ادفع بمحفظتك";
-  const brand_color = /^#[0-9a-f]{6}$/i.test(str(fd, "brand_color")) ? str(fd, "brand_color") : "#0B1230";
+  const brand_color = /^#[0-9a-f]{6}$/i.test(str(fd, "brand_color")) ? str(fd, "brand_color") : "#0B1A8C";
   const patch = { ...parsed.value, cta_text, brand_color };
   if (IS_DEMO) {
     Object.assign(demo().merchant, patch);
@@ -117,7 +117,7 @@ export async function updateMerchant(_: FormState, fd: FormData): Promise<FormSt
 }
 
 export async function saveQrStyle(input: { brand_color: string; cta_text: string }): Promise<FormState> {
-  const brand_color = /^#[0-9a-f]{6}$/i.test(input.brand_color) ? input.brand_color : "#0B1230";
+  const brand_color = /^#[0-9a-f]{6}$/i.test(input.brand_color) ? input.brand_color : "#0B1A8C";
   const cta_text = input.cta_text.trim().slice(0, 40) || "ادفع بمحفظتك";
   if (IS_DEMO) {
     Object.assign(demo().merchant, { brand_color, cta_text });

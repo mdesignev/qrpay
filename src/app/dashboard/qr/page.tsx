@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getMethods, getSession } from "@/lib/data";
 import { siteUrl } from "@/lib/env";
 import { METHODS } from "@/lib/methods";
+import { PLANS } from "@/lib/plans";
 import { payUrl } from "@/lib/qr";
 import { QrEditor } from "./qr-editor";
 
@@ -20,7 +21,7 @@ export default async function QrPage() {
       logoUrl={m.logo_url}
       verified={m.verified}
       methodNames={names.length ? names : ["InstaPay", "المحافظ"]}
-      watermark={m.plan === "free"}
+      watermark={PLANS[m.plan].branding}
     />
   );
 }

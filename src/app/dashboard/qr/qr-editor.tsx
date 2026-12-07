@@ -4,14 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { saveQrStyle } from "@/app/actions";
 import { btn } from "@/components/brand";
-import { QrCard, TEMPLATES, type QrTemplate } from "@/components/qr-card";
+import { LOGO_SHARE, QrCard, TEMPLATES, type QrTemplate } from "@/components/qr-card";
 import { Icon } from "@/components/ui";
 
 const SWATCHES = [
-  { name: "ليلي", hex: "#0B1230" },
-  { name: "أزرق", hex: "#2346FF" },
-  { name: "نعناعي", hex: "#2DE1A6" },
-  { name: "سحابي", hex: "#E3E8FF" },
+  { name: "كحلي", hex: "#0B1A8C" },
+  { name: "كوبالت", hex: "#1D3BFF" },
+  { name: "أخضر", hex: "#0E7A4F" },
+  { name: "توتي", hex: "#C2185B" },
   { name: "أسود", hex: "#151515" },
 ];
 
@@ -52,9 +52,18 @@ export function QrEditor(p: Props) {
   }, [color, cta]);
 
   async function downloadPng() {
-    const data = await QRCode.toDataURL(p.url, { errorCorrectionLevel: "Q", margin: 2, width: 1024, color: { dark: "#0B1230" } });
+    const size = 1024;
+    const data = await QRCode.toDataURL(p.url, { errorCorrectionLevel: "H", margin: 2, width: size, color: { dark: "#0B1A8C" } });
+    let out = data;
+    if (showLogo) {
+      try {
+        out = await withCentreLogo(data, size, p.logoUrl, p.businessName.slice(0, 1));
+      } catch {
+        /* logo host refused cross-origin use: fall back to the plain code */
+      }
+    }
     const a = document.createElement("a");
-    a.href = data;
+    a.href = out;
     a.download = "qrpay-code.png";
     a.click();
   }
@@ -62,7 +71,7 @@ export function QrEditor(p: Props) {
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-4">
       <div className="no-print flex items-center justify-between">
-        <h1 className="text-2xl font-bold">الـ QR بتاعك</h1>
+        <h1 className="font-display text-5xl">الـ QR بتاعك</h1>
         <span role="status" className={`text-sm text-[#0a7a55] transition ${saved ? "opacity-100" : "opacity-0"}`}>
           اتحفظ ✓
         </span>
@@ -168,4 +177,50 @@ export function QrEditor(p: Props) {
       <style>{`@media print { body * { visibility: hidden; } .print-area, .print-area * { visibility: visible; } .print-area { position: absolute; inset: 0; background: #fff; padding: 0; } .qr-card { box-shadow: none !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`}</style>
     </div>
   );
+}
+
+function loadImage(src: string, cors: boolean) {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    if (cors) img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+/** Draws the merchant logo (or initial) on a white plate in the QR centre, same proportions as on screen. */
+async function withCentreLogo(qrData: string, size: number, logoUrl: string | null, initial: string) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  ctx.drawImage(await loadImage(qrData, false), 0, 0, size, size);
+
+  const plate = Math.round(size * LOGO_SHARE);
+  const x = (size - plate) / 2;
+  ctx.fillStyle = "#FFFFFF";
+  ctx.beginPath();
+  ctx.roundRect(x, x, plate, plate, plate * 0.18);
+  ctx.fill();
+
+  const pad = plate * 0.1;
+  const inner = plate - pad * 2;
+  if (logoUrl) {
+    const logo = await loadImage(logoUrl, true);
+    const k = Math.min(inner / logo.width, inner / logo.height);
+    const w = logo.width * k;
+    const h = logo.height * k;
+    ctx.drawImage(logo, (size - w) / 2, (size - h) / 2, w, h);
+  } else {
+    ctx.fillStyle = "#FFD60A";
+    ctx.beginPath();
+    ctx.roundRect(x + pad, x + pad, inner, inner, inner * 0.14);
+    ctx.fill();
+    ctx.fillStyle = "#0B1A8C";
+    ctx.font = `${Math.round(inner * 0.62)}px Lalezar, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(initial, size / 2, size / 2 + inner * 0.06);
+  }
+  return canvas.toDataURL("image/png");
 }

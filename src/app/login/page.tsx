@@ -11,10 +11,10 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <>
       <DemoBanner />
-      <main id="main" className="flex flex-1 items-center justify-center px-4 py-12">
-        <div className="w-full max-w-sm rounded-[24px] bg-white p-7">
+      <main id="main" className="flex flex-1 items-center justify-center bg-blue px-4 py-12">
+        <div className="w-full max-w-sm rounded-[30px] bg-white p-7">
           <Logo />
-          <h1 className="mt-6 text-2xl font-bold">ادخل أو سجّل حساب جديد</h1>
+          <h1 className="mt-6 font-display text-4xl leading-tight">ادخل أو سجّل حساب جديد</h1>
           <p className="mt-1.5 text-ink-2">
             {AUTH_CHANNEL === "phone" ? "هنبعتلك كود على موبايلك." : "هنبعتلك كود على إيميلك."} مفيش باسورد.
           </p>

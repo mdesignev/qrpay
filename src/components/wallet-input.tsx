@@ -58,7 +58,7 @@ export function WalletInput({ onAdd, busy, allowLink, serverError }: Props) {
         placeholder="010… أو name@instapay"
         inputMode="text"
         autoComplete="off"
-        className="ltr min-h-16 w-full rounded-2xl border-2 border-line bg-white px-4 text-center font-display text-2xl font-bold placeholder:text-base placeholder:font-normal placeholder:text-muted/60 focus:border-blue focus:outline-none"
+        className="ltr min-h-16 w-full rounded-2xl border-2 border-line bg-white px-4 text-center font-num text-2xl font-bold placeholder:text-base placeholder:font-normal placeholder:text-muted/60 focus:border-blue focus:outline-none"
       />
 
       <div role="radiogroup" aria-label="نوع المحفظة" className="grid grid-cols-4 gap-2">

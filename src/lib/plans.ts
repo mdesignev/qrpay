@@ -1,37 +1,70 @@
-export type PlanId = "free" | "pro" | "business";
+export type PlanId = "plus" | "pro" | "ultimate";
 
 export type Plan = {
   id: PlanId;
   name: string;
-  priceLabel: string; // prices are placeholders until the pricing review
+  /** Monthly price in EGP, VAT (14%) included. */
+  monthly: number;
+  /** Annual price in EGP: 10 months for the price of 12. */
+  annual: number;
   methodLimit: number;
+  /** Shows the "by QRPAY" mark on the pay page and the QR prints. */
+  branding: boolean;
+  /** Can open the add-on store. */
+  addons: boolean;
+  tagline: string;
   features: string[];
 };
 
+/** Add-ons are one flat price, billed once a year, Ultimate only. */
+export const ADDON_PRICE_YEARLY = 79;
+
+/** Hours a merchant keeps their page after a missed renewal. */
+export const GRACE_HOURS = 48;
+
+// Defaults only: the admin dashboard will own these values, editable without code.
 export const PLANS: Record<PlanId, Plan> = {
-  free: {
-    id: "free",
-    name: "مجاني",
-    priceLabel: "0 جنيه",
+  plus: {
+    id: "plus",
+    name: "بلس",
+    monthly: 199,
+    annual: 1990,
     methodLimit: 2,
-    features: ["محفظتين للاستلام", "صفحة دفع + QR ديناميكي", "قوالب طباعة جاهزة", "إحصائيات آخر 7 أيام"],
+    branding: true,
+    addons: false,
+    tagline: "محفظتين وكود واحد",
+    features: ["محفظتين للاستلام", "رابط مكانك على جوجل ماب", "تصميم الكود: الشكل والألوان واللوجو", "ملفات طباعة جاهزة PDF وPNG"],
   },
   pro: {
     id: "pro",
-    name: "Pro",
-    priceLabel: "[السعر] / شهرياً",
-    methodLimit: 50,
-    features: ["محافظ غير محدودة", "هوية كاملة من غير علامة QRPAY", "إحصائيات كاملة", "لينك بمبلغ محدد لكل طلب"],
+    name: "برو",
+    monthly: 320,
+    annual: 3190,
+    methodLimit: 5,
+    branding: false,
+    addons: false,
+    tagline: "صفحة باسمك من غير علامتنا",
+    features: ["لحد 5 محافظ", "رابط مكانك على جوجل ماب", "رابط خاص باسم محلك", "من غير علامة QRPAY", "كل ملفات الطباعة"],
   },
-  business: {
-    id: "business",
-    name: "Business",
-    priceLabel: "[السعر] / شهرياً",
-    methodLimit: 50,
-    features: ["كل مميزات Pro", "منيو أو كتالوج", "أكتر من فرع ومستخدم", "دفع مؤكد عبر شريك مرخّص (قريباً)"],
+  ultimate: {
+    id: "ultimate",
+    name: "التيميت",
+    monthly: 600,
+    annual: 5990,
+    methodLimit: Number.POSITIVE_INFINITY,
+    branding: false,
+    addons: true,
+    tagline: "للبيزنس اللي عنده فروع ومنتجات",
+    features: ["محافظ من غير حد", "أرقام حسابات البنوك", "كل مميزات برو", "متجر الإضافات: المنيو والكتالوج والسوشيال وغيرهم"],
   },
 };
 
+export const PLAN_ORDER: PlanId[] = ["plus", "pro", "ultimate"];
+
 export function methodLimit(plan: PlanId) {
   return PLANS[plan]?.methodLimit ?? 2;
+}
+
+export function formatEGP(n: number) {
+  return new Intl.NumberFormat("en-US").format(n);
 }

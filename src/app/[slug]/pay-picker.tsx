@@ -1,13 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import gsap from "gsap";
+import { useGSAP } from "@gsap/react";
 import { track } from "@/app/actions";
-import { MethodBadge, btn } from "@/components/brand";
+import { MethodBadge } from "@/components/brand";
 import { Icon } from "@/components/ui";
 import { METHODS, formatHandle } from "@/lib/methods";
 import type { PublicPage } from "@/lib/types";
 
-type Props = { slug: string; methods: PublicPage["methods"]; holder: string; cta: string };
+gsap.registerPlugin(useGSAP);
+
+type Props = { slug: string; methods: PublicPage["methods"]; holder: string; cta: string; ink: string };
 
 const STEP_HINT: Record<string, string> = {
   instapay: "افتح InstaPay وحوّل على العنوان ده",
@@ -16,12 +20,20 @@ const STEP_HINT: Record<string, string> = {
   etisalat_cash: "افتح اتصالات كاش ← تحويل أموال",
 };
 
-export function PayPicker({ slug, methods, holder, cta }: Props) {
-  // With a single method there is nothing to choose: show it straight away.
-  const [picked, setPicked] = useState<string | null>(methods.length === 1 ? methods[0].id : null);
+const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Last four characters only: enough to tell two wallets apart before opening one. */
+function tail(kind: string, handle: string) {
+  if (kind === "instapay") return handle;
+  return `•••• ${handle.slice(-4)}`;
+}
+
+export function PayPicker({ slug, methods, holder, cta, ink }: Props) {
+  // With a single method there is nothing to choose: open it straight away.
+  const [open, setOpen] = useState<string | null>(methods.length === 1 ? methods[0].id : null);
   const [copied, setCopied] = useState(false);
   const viewed = useRef(false);
-  const detail = useRef<HTMLElement>(null);
+  const scope = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (viewed.current) return;
@@ -29,101 +41,141 @@ export function PayPicker({ slug, methods, holder, cta }: Props) {
     track(slug, "view").catch(() => {});
   }, [slug]);
 
-  const sel = methods.find((m) => m.id === picked) ?? null;
+  // The opened card unfolds from its pill; one short move that shows what changed.
+  useGSAP(
+    () => {
+      if (!open || reduced()) return;
+      gsap.from(`[data-panel="${open}"]`, { y: -6, autoAlpha: 0, duration: 0.28, ease: "power2.out" });
+    },
+    { scope, dependencies: [open] },
+  );
+
+  // Copy feedback: a stamp lands on the card, like a cashier's «تم».
+  useGSAP(
+    () => {
+      if (!copied || reduced()) return;
+      gsap.fromTo(
+        "[data-stamp]",
+        { scale: 1.6, rotate: -14, autoAlpha: 0 },
+        { scale: 1, rotate: -4, autoAlpha: 1, duration: 0.42, ease: "back.out(2.4)" },
+      );
+    },
+    { scope, dependencies: [copied] },
+  );
 
   if (methods.length === 0) {
     return (
-      <section className="mx-4 -mt-8 rounded-[22px] bg-white p-6 text-center">
+      <section className="mx-5 rounded-[26px] bg-white p-6 text-center text-night">
         <p className="font-bold">لسه مفيش وسيلة دفع هنا.</p>
         <p className="mt-1 text-sm text-muted">اسأل في المحل.</p>
       </section>
     );
   }
 
-  async function copy() {
-    if (!sel) return;
+  async function copy(m: PublicPage["methods"][number]) {
     try {
-      await navigator.clipboard.writeText(sel.handle);
+      await navigator.clipboard.writeText(m.handle);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
+      setTimeout(() => setCopied(false), 2600);
     } catch {
-      /* the number stays visible and selectable */
+      /* the handle stays visible and selectable */
     }
-    track(slug, "copy", sel.kind).catch(() => {});
+    track(slug, "copy", m.kind).catch(() => {});
   }
 
   return (
-    <div className="flex flex-col gap-3 px-4">
-      <section aria-labelledby="choose" className="-mt-8 rounded-[24px] bg-white p-4 shadow-[0_1px_0_#d5dbf5]">
-        <h2 id="choose" className="mb-3 text-center text-lg font-bold">
-          {cta}
-        </h2>
-        <div role="radiogroup" aria-labelledby="choose" className={`grid gap-2.5 ${methods.length > 1 ? "grid-cols-2" : ""}`}>
-          {methods.map((m) => {
-            const on = m.id === picked;
+    <div ref={scope} className="flex flex-col gap-3 px-5">
+      <h2 id="choose" className="text-center text-lg font-bold" style={{ color: ink }}>
+        {cta}
+      </h2>
+
+      <ul aria-labelledby="choose" className="flex flex-col gap-3">
+        {methods.map((m) => {
+          const isOpen = m.id === open;
+          const spec = METHODS[m.kind];
+          if (!isOpen) {
             return (
-              <button
-                key={m.id}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => {
-                  setPicked(m.id);
-                  setCopied(false);
-                  track(slug, "method_select", m.kind).catch(() => {});
-                  setTimeout(() => detail.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
-                }}
-                className={`flex min-h-24 flex-col items-center justify-center gap-2 rounded-[18px] p-3 text-base font-bold transition active:scale-[0.97] ${
-                  on ? "bg-cloud ring-2 ring-blue" : "bg-cloud/60 hover:ring-2 hover:ring-line"
-                }`}
-              >
-                <MethodBadge kind={m.kind} size={40} />
-                {METHODS[m.kind].name}
-              </button>
+              <li key={m.id}>
+                <button
+                  type="button"
+                  aria-expanded={false}
+                  aria-controls={`panel-${m.id}`}
+                  onClick={() => {
+                    setOpen(m.id);
+                    setCopied(false);
+                    track(slug, "method_select", m.kind).catch(() => {});
+                  }}
+                  className="flex min-h-16 w-full items-center gap-3 rounded-full bg-white px-3 text-start text-night transition hover:ring-4 hover:ring-sun active:scale-[0.98]"
+                >
+                  <MethodBadge kind={m.kind} size={40} />
+                  <span className="flex-1 text-lg font-bold">{spec.name}</span>
+                  <span className="ltr pe-2 font-num text-sm text-muted">{tail(m.kind, m.handle)}</span>
+                </button>
+              </li>
             );
-          })}
-        </div>
-      </section>
-
-      {sel ? (
-        <section ref={detail} aria-live="polite" className="flex flex-col gap-3 rounded-[24px] bg-white p-4 text-center">
-          <p className="ltr select-all font-display text-[28px] font-bold leading-none">{formatHandle(sel.kind, sel.handle)}</p>
-          <p className="text-sm text-muted">باسم: {holder}</p>
-
-          {sel.kind === "instapay" && sel.link ? (
-            <>
-              <a
-                href={sel.link}
-                rel="noopener noreferrer"
-                className={`${btn.primary} min-h-14 text-lg`}
-                onClick={() => track(slug, "open_link", sel.kind).catch(() => {})}
+          }
+          return (
+            <li key={m.id}>
+              <section
+                id={`panel-${m.id}`}
+                data-panel={m.id}
+                aria-label={spec.name}
+                className="relative flex flex-col gap-3 rounded-[28px] bg-sun p-5 text-night"
               >
-                افتح InstaPay وادفع
-              </a>
-              <button type="button" onClick={copy} className={`${btn.secondary} min-h-12`}>
-                <Icon name={copied ? "check" : "copy"} size={20} />
-                {copied ? "اتنسخ" : "انسخ العنوان"}
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={copy}
-              className={`${btn.primary} min-h-14 text-lg ${copied ? "bg-mint text-night hover:bg-mint" : ""}`}
-            >
-              <Icon name={copied ? "check" : "copy"} size={22} />
-              {copied ? "اتنسخ! افتح التطبيق وحوّل" : sel.kind === "instapay" ? "انسخ العنوان" : "انسخ الرقم"}
-            </button>
-          )}
-          <p className="text-sm text-ink-2">{STEP_HINT[sel.kind]}</p>
-        </section>
-      ) : (
-        <p className="py-2 text-center text-sm text-muted">اختار الوسيلة اللي معاك</p>
-      )}
+                <div className="flex items-center gap-3">
+                  <MethodBadge kind={m.kind} size={40} />
+                  <span className="text-lg font-bold">{spec.name}</span>
+                </div>
+                <p className="ltr select-all text-center font-num text-[30px] font-bold leading-tight break-all">
+                  {formatHandle(m.kind, m.handle)}
+                </p>
+                <p className="text-center text-sm">باسم: {holder}</p>
 
-      <p className="flex items-center justify-center gap-2 rounded-2xl bg-warn-bg px-3 py-2.5 text-center text-[13px] text-warn-ink">
+                {m.kind === "instapay" && m.link && (
+                  <a
+                    href={m.link}
+                    rel="noopener noreferrer"
+                    onClick={() => track(slug, "open_link", m.kind).catch(() => {})}
+                    className="inline-flex min-h-14 items-center justify-center rounded-full bg-night px-6 text-lg font-bold text-white hover:bg-blue"
+                  >
+                    افتح InstaPay وادفع
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => copy(m)}
+                  className={`inline-flex min-h-14 items-center justify-center gap-2 rounded-full px-6 text-lg font-bold transition ${
+                    m.kind === "instapay" && m.link
+                      ? "border-2 border-night hover:bg-white/50"
+                      : "bg-night text-white hover:bg-blue"
+                  }`}
+                >
+                  <Icon name={copied ? "check" : "copy"} size={22} />
+                  {m.kind === "instapay" ? "انسخ العنوان" : "انسخ الرقم"}
+                </button>
+                <p className="text-center text-sm">{STEP_HINT[m.kind]}</p>
+
+                {copied && (
+                  <span
+                    data-stamp
+                    aria-hidden="true"
+                    className="pointer-events-none absolute end-4 top-4 -rotate-[4deg] rounded-xl bg-blue px-3 py-1 font-display text-xl text-white"
+                  >
+                    اتنسخ!
+                  </span>
+                )}
+                <p role="status" className="sr-only">
+                  {copied ? "اتنسخ. افتح التطبيق وحوّل." : ""}
+                </p>
+              </section>
+            </li>
+          );
+        })}
+      </ul>
+
+      <p className="flex items-center justify-center gap-2 px-2 text-center text-[13px] leading-relaxed" style={{ color: ink }}>
         <span aria-hidden="true">⚠︎</span>
-        قبل التأكيد، اتأكد إن اسم المستلم «{holder}»
+        قبل ما تأكد التحويل، اتأكد إن اسم المستلم «{holder}»
       </p>
     </div>
   );

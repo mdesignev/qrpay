@@ -74,7 +74,7 @@ export function AddWallet({ atLimit, empty }: { atLimit: boolean; empty: boolean
   if (atLimit || hitLimit) {
     return (
       <Link href="/pricing" className="flex items-center gap-4 rounded-[22px] bg-night p-5 text-white">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-mint text-night">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-sun text-night">
           <Icon name="plus" />
         </span>
         <span className="flex flex-col">

@@ -53,14 +53,14 @@ export function DashNav() {
   return (
     <>
       {/* desktop: side rail */}
-      <nav aria-label="لوحة التحكم" className="no-print hidden w-56 shrink-0 flex-col gap-1 md:flex">
+      <nav aria-label="لوحة التحكم" className="no-print hidden w-52 shrink-0 flex-col gap-1.5 md:flex">
         {ITEMS.map((i) => (
           <Link
             key={i.href}
             href={i.href}
             aria-current={isOn(i.href) ? "page" : undefined}
-            className={`flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium ${
-              isOn(i.href) ? "bg-white font-bold text-blue" : "text-ink-2 hover:bg-white"
+            className={`flex min-h-12 items-center gap-3 rounded-full px-4 ${
+              isOn(i.href) ? "bg-blue font-bold text-white" : "text-night hover:bg-white"
             }`}
           >
             <Icon>{i.icon}</Icon>
@@ -78,11 +78,15 @@ export function DashNav() {
             key={i.href}
             href={i.href}
             aria-current={isOn(i.href) ? "page" : undefined}
-            className={`flex min-h-16 flex-col items-center justify-center gap-1 text-xs ${
-              isOn(i.href) ? "font-bold text-blue" : "text-muted"
+            className={`group flex min-h-16 flex-col items-center justify-center gap-1 text-xs ${
+              isOn(i.href) ? "font-bold text-night" : "text-muted"
             }`}
           >
-            <Icon>{i.icon}</Icon>
+            <span
+              className={`flex h-8 w-14 items-center justify-center rounded-full ${isOn(i.href) ? "bg-sun" : ""}`}
+            >
+              <Icon>{i.icon}</Icon>
+            </span>
             {i.label}
           </Link>
         ))}

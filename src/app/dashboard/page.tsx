@@ -22,29 +22,58 @@ export default async function DashboardHome({ searchParams }: PageProps<"/dashbo
   const limit = methodLimit(m.plan);
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-4">
+    <div className="flex flex-col gap-4">
       {welcome && (
-        <div role="status" className="flex items-center gap-3 rounded-[22px] bg-mint p-4 font-bold text-night">
+        <div role="status" className="flex items-center gap-3 rounded-[24px] bg-sun p-4 font-bold text-night">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white">
             <Icon name="check" />
           </span>
-          صفحتك جاهزة! اطبع الـ QR وحطّه قدام عملاءك.
+          صفحتك جاهزة! نزّل الكود واطبعه وحطّه قدام زباينك.
         </div>
       )}
 
-      {/* Hero: the merchant's QR, front and centre */}
-      <section className="flex items-center gap-4 rounded-[26px] bg-night p-4 text-white sm:p-5">
-        <div className="shrink-0 rounded-2xl bg-white p-2">
-          <QrImage text={payUrl(siteUrl(), m.slug)} className="h-24 w-24 sm:h-28 sm:w-28" />
-        </div>
-        <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="truncate text-xl font-bold">{m.business_name}</h1>
-          <p className="ltr truncate text-end text-sm text-[#B9C2E8]">{pageUrl.replace(/^https?:\/\//, "")}</p>
-          <p className="text-sm text-[#B9C2E8]">
-            {methods.filter((x) => x.is_active).length} وسيلة دفع شغالة
-          </p>
-        </div>
-      </section>
+      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+        {/* Hero: the merchant's QR on a cobalt signboard */}
+        <section className="flex flex-col gap-5 rounded-[30px] bg-blue p-5 text-white sm:flex-row sm:items-center sm:p-6">
+          <div className="sticker shrink-0 self-start rounded-[22px] bg-sun p-2.5">
+            <div className="rounded-2xl bg-white p-2">
+              <QrImage
+                text={payUrl(siteUrl(), m.slug)}
+                logo={{ src: m.logo_url, initial: m.business_name.slice(0, 1) }}
+                className="h-28 w-28 text-2xl sm:h-32 sm:w-32"
+              />
+            </div>
+          </div>
+          <div className="flex min-w-0 flex-col gap-2">
+            <h1 className="font-display text-[40px] leading-[1.05]">{m.business_name}</h1>
+            <p className="ltr truncate text-end text-sm">{pageUrl.replace(/^https?:\/\//, "")}</p>
+            <p className="text-sm">{methods.filter((x) => x.is_active).length} وسيلة دفع شغالة</p>
+          </div>
+        </section>
+
+        {/* One compact stats card instead of a dashboard wall */}
+        <section aria-labelledby="week" className="flex items-end justify-between gap-4 rounded-[30px] bg-white p-5">
+          <div className="flex flex-col gap-1">
+            <h2 id="week" className="text-sm text-muted">
+              الأسبوع ده {IS_DEMO && <span className="text-xs">(تجريبي)</span>}
+            </h2>
+            <p>
+              <span className="font-display text-5xl leading-none">{stats.views7d}</span>{" "}
+              <span className="text-sm text-ink-2">زيارة للصفحة</span>
+            </p>
+            {top && <p className="text-sm text-ink-2">الأكتر استخداماً: {METHODS[top.kind].name}</p>}
+          </div>
+          <div className="flex h-20 items-end gap-1.5" aria-hidden="true">
+            {stats.daily.map((d, i) => (
+              <span
+                key={d.day}
+                className={`w-3 rounded-full ${i === stats.daily.length - 1 ? "bg-sun" : "bg-blue"}`}
+                style={{ height: `${Math.max(8, (d.views / max) * 100)}%` }}
+              />
+            ))}
+          </div>
+        </section>
+      </div>
 
       {methods.length === 0 && (
         <Link href="/dashboard/wallets" className={`${btn.primary} min-h-14`}>
@@ -53,40 +82,17 @@ export default async function DashboardHome({ searchParams }: PageProps<"/dashbo
         </Link>
       )}
 
-      <div className="grid grid-cols-2 gap-3">
-        <TileLink href="/dashboard/qr" icon="print" title="اطبع الـ QR" sub="ستاند، ستيكر، شاشة" tone="blue" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <TileLink href="/dashboard/qr" icon="print" title="صمّم واطبع الكود" sub="ستاند، ستيكر، كارت" tone="blue" />
         <ShareTile url={pageUrl} name={m.business_name} />
         <TileLink
           href="/dashboard/wallets"
           icon="wallet"
           title="المحافظ"
-          sub={`${methods.length} من ${limit > 10 ? "∞" : limit}`}
+          sub={`${methods.length} من ${Number.isFinite(limit) ? limit : "∞"}`}
         />
-        <TileLink href={`/${m.slug}`} icon="eye" title="شوف صفحتك" sub="زي ما العميل بيشوفها" />
+        <TileLink href={`/${m.slug}`} icon="eye" title="شوف صفحتك" sub="زي ما الزبون بيشوفها" />
       </div>
-
-      {/* One compact stats card instead of a dashboard wall */}
-      <section aria-labelledby="week" className="flex items-end justify-between gap-4 rounded-[22px] bg-white p-4">
-        <div className="flex flex-col gap-1">
-          <h2 id="week" className="text-sm text-muted">
-            الأسبوع ده {IS_DEMO && <span className="text-xs">(تجريبي)</span>}
-          </h2>
-          <p>
-            <span className="font-display text-3xl font-bold">{stats.views7d}</span>{" "}
-            <span className="text-sm text-ink-2">زيارة للصفحة</span>
-          </p>
-          {top && <p className="text-sm text-ink-2">الأكتر استخداماً: {METHODS[top.kind].name}</p>}
-        </div>
-        <div className="flex h-14 items-end gap-1" aria-hidden="true">
-          {stats.daily.map((d, i) => (
-            <span
-              key={d.day}
-              className={`w-2.5 rounded-full ${i === stats.daily.length - 1 ? "bg-mint" : "bg-blue/70"}`}
-              style={{ height: `${Math.max(8, (d.views / max) * 100)}%` }}
-            />
-          ))}
-        </div>
-      </section>
     </div>
   );
 }

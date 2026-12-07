@@ -53,7 +53,7 @@ export function OnboardingForm({ base }: { base: string }) {
     });
   }
 
-  const titleCls = "text-[28px] font-bold leading-tight outline-none";
+  const titleCls = "font-display text-[44px] leading-[1.05] outline-none";
   const bigInput =
     "min-h-16 w-full rounded-2xl border-2 border-line bg-white px-4 text-xl font-bold focus:border-blue focus:outline-none";
 
@@ -206,7 +206,7 @@ export function OnboardingForm({ base }: { base: string }) {
           <div
             dir="ltr"
             className={`flex min-h-16 items-center overflow-hidden rounded-2xl border-2 bg-white ${
-              slugState && !slugState.ok ? "border-danger" : slugState?.ok ? "border-mint" : "border-line"
+              slugState && !slugState.ok ? "border-danger" : slugState?.ok ? "border-[#0E7A4F]" : "border-line"
             }`}
           >
             <span className="ps-4 text-sm text-muted">{base.replace(/^https?:\/\//, "")}/</span>
