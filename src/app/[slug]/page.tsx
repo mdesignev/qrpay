@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { inkOn } from "@/lib/color";
-import { getPublicPage } from "@/lib/data";
-import { PLANS } from "@/lib/plans";
+import { getPlans, getPublicPage } from "@/lib/data";
 import { PayPicker } from "./pay-picker";
 
 export async function generateMetadata({ params }: PageProps<"/[slug]">): Promise<Metadata> {
   const { slug } = await params;
   const page = await getPublicPage(slug);
   if (!page) return { title: "الصفحة مش موجودة" };
+  if (page.locked) return { title: page.merchant.business_name, robots: { index: false } };
   return {
     title: `ادفع لـ ${page.merchant.business_name}`,
     description: `ادفع لـ ${page.merchant.business_name} بـ InstaPay أو محفظتك.`,
@@ -21,6 +21,7 @@ export default async function PayPage({ params }: PageProps<"/[slug]">) {
   const { slug } = await params;
   const page = await getPublicPage(slug);
   if (!page) notFound();
+  if (page.locked) return <PausedPage name={page.merchant.business_name} color={page.merchant.brand_color} />;
   const { merchant, methods } = page;
   const headerInk = inkOn(merchant.brand_color);
 
@@ -59,7 +60,7 @@ export default async function PayPage({ params }: PageProps<"/[slug]">) {
       />
 
       <footer className="mt-auto flex flex-col items-center gap-3 px-5 pb-8 pt-2 text-center text-xs">
-        {PLANS[merchant.plan]?.branding && (
+        {(await getPlans())[merchant.plan]?.branding && (
           <Link
             href="/"
             className="sticker ltr inline-flex min-h-11 items-center rounded-lg bg-sun px-3 font-display text-lg text-night"
@@ -69,6 +70,24 @@ export default async function PayPage({ params }: PageProps<"/[slug]">) {
         )}
         <span>الفلوس بتروح مباشرةً لحساب التاجر. QRPAY مش بتستلم أي فلوس.</span>
       </footer>
+    </main>
+  );
+}
+
+/** The printed QR keeps working: it says the page is paused instead of "not found", and shows no wallets. */
+function PausedPage({ name, color }: { name: string; color: string }) {
+  const ink = inkOn(color);
+  return (
+    <main
+      id="main"
+      className="mx-auto flex min-h-dvh w-full max-w-md flex-col items-center justify-center gap-4 px-6 text-center"
+      style={{ background: color, color: ink }}
+    >
+      <span aria-hidden="true" className="flex h-20 w-20 items-center justify-center rounded-full bg-sun font-display text-4xl text-night">
+        {name.slice(0, 1)}
+      </span>
+      <h1 className="font-display text-[40px] leading-[1.1]">{name}</h1>
+      <p className="max-w-xs text-lg leading-relaxed">صفحة الدفع متوقفة مؤقتًا. اسأل في المحل عن طريقة الدفع.</p>
     </main>
   );
 }

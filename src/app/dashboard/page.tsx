@@ -3,10 +3,10 @@ import Link from "next/link";
 import { btn } from "@/components/brand";
 import { QrImage } from "@/components/qr-card";
 import { Icon, TileLink } from "@/components/ui";
-import { getMethods, getSession, getStats } from "@/lib/data";
+import { billingOf } from "@/lib/billing";
+import { getMethods, getPlans, getSession, getStats } from "@/lib/data";
 import { IS_DEMO, siteUrl } from "@/lib/env";
 import { METHODS } from "@/lib/methods";
-import { methodLimit } from "@/lib/plans";
 import { payUrl } from "@/lib/qr";
 import { ShareTile } from "./share-tile";
 
@@ -19,7 +19,7 @@ export default async function DashboardHome({ searchParams }: PageProps<"/dashbo
   const pageUrl = `${siteUrl()}/${m.slug}`;
   const max = Math.max(1, ...stats.daily.map((d) => d.views));
   const top = stats.byMethod[0];
-  const limit = methodLimit(m.plan);
+  const limit = (await getPlans())[m.plan].methodLimit;
 
   return (
     <div className="flex flex-col gap-4">
@@ -28,7 +28,17 @@ export default async function DashboardHome({ searchParams }: PageProps<"/dashbo
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white">
             <Icon name="check" />
           </span>
-          صفحتك جاهزة! نزّل الكود واطبعه وحطّه قدام زباينك.
+          {billingOf(m).live ? (
+            "صفحتك جاهزة! نزّل الكود واطبعه وحطّه قدام زباينك."
+          ) : (
+            <span>
+              صفحتك جاهزة. فاضل خطوة واحدة:{" "}
+              <Link href="/dashboard/billing" className="underline underline-offset-4">
+                اشترك عشان تتنشر
+              </Link>
+              .
+            </span>
+          )}
         </div>
       )}
 

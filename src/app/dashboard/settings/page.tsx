@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { btn } from "@/components/brand";
-import { getSession } from "@/lib/data";
+import { getPlans, getSession } from "@/lib/data";
 import { siteUrl } from "@/lib/env";
-import { PLANS } from "@/lib/plans";
 import { LogoForm, ProfileForm } from "./settings-client";
 
 export const metadata: Metadata = { title: "الإعدادات" };
@@ -16,17 +15,17 @@ export default async function SettingsPage() {
       <h1 className="font-display text-5xl">الإعدادات</h1>
       <ProfileForm merchant={m} base={siteUrl()} />
       <LogoForm logoUrl={m.logo_url} name={m.business_name} />
-      <section aria-labelledby="plan" className="flex flex-wrap items-center justify-between gap-4 rounded-[20px] bg-white p-5">
+      <section aria-labelledby="plan" className="flex flex-wrap items-center justify-between gap-4 rounded-[24px] bg-white p-5">
         <div>
           <h2 id="plan" className="font-bold">
-            الباقة: <span className="ltr">{PLANS[m.plan].name}</span>
+            الباقة: <span className="ltr">{(await getPlans())[m.plan].name}</span>
           </h2>
           <p className="mt-1 text-sm text-ink-2">
             {m.verified ? "حسابك موثّق ✓" : "التوثيق بيتم بعد مراجعة بيانات البيزنس من فريقنا."}
           </p>
         </div>
-        <Link href="/pricing" className={btn.secondary}>
-          الباقات
+        <Link href="/dashboard/billing" className={btn.secondary}>
+          الاشتراك
         </Link>
       </section>
       <p className="text-sm text-muted">

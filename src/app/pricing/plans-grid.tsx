@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { PLANS, PLAN_ORDER, formatEGP, type PlanId } from "@/lib/plans";
+import { PLAN_ORDER, formatEGP, type PlanId, type Plans } from "@/lib/plans";
 
 const look: Record<PlanId, { card: string; cta: string; check: string }> = {
   plus: {
@@ -22,7 +22,7 @@ const look: Record<PlanId, { card: string; cta: string; check: string }> = {
   },
 };
 
-export function PlansGrid() {
+export function PlansGrid({ plans: PLANS }: { plans: Plans }) {
   const [annual, setAnnual] = useState(false);
   return (
     <div className="flex flex-col gap-10">
@@ -78,7 +78,7 @@ export function PlansGrid() {
                 ))}
               </ul>
               <Link
-                href={`/login?plan=${id}`}
+                href={`/login?next=${encodeURIComponent(`/dashboard/billing?plan=${id}`)}`}
                 className={`mt-auto inline-flex min-h-14 items-center justify-center rounded-full px-6 text-lg font-bold transition ${l.cta}`}
               >
                 اشترك في {p.name}

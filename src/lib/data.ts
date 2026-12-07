@@ -3,7 +3,9 @@ import { connection } from "next/server";
 import { IS_DEMO } from "./env";
 import { demo } from "./demo-store";
 import { createClient } from "./supabase/server";
-import type { EventName, Merchant, PaymentMethod, PublicPage, Stats } from "./types";
+import { billingOf, envBillingDest, type BillingDest } from "./billing";
+import { PLANS, type PlanId, type Plans } from "./plans";
+import type { EventName, LockedPage, Merchant, PaymentMethod, PaymentRequest, PublicPage, Stats } from "./types";
 import type { MethodKind } from "./methods";
 
 export type Session = { userId: string; email: string | null; phone: string | null; merchant: Merchant | null };
@@ -63,10 +65,14 @@ export async function getStats(): Promise<Stats> {
   return { views7d: d.views, daily: d.daily ?? [], byMethod: d.byMethod ?? [] };
 }
 
-export async function getPublicPage(slug: string): Promise<PublicPage | null> {
+export async function getPublicPage(slug: string): Promise<PublicPage | LockedPage | null> {
   if (IS_DEMO) {
     const d = demo();
     if (slug.toLowerCase() !== d.merchant.slug) return null;
+    if (!billingOf(d.merchant).live) {
+      const { business_name, brand_color } = d.merchant;
+      return { locked: true, merchant: { slug: d.merchant.slug, business_name, brand_color } };
+    }
     return {
       merchant: d.merchant,
       methods: d.methods.filter((m) => m.is_active).map(({ id, kind, handle, link }) => ({ id, kind, handle, link })),
@@ -75,14 +81,129 @@ export async function getPublicPage(slug: string): Promise<PublicPage | null> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("get_public_page", { p_slug: slug });
   if (error || !data) return null;
-  return data as PublicPage;
+  return data as PublicPage | LockedPage;
+}
+
+export async function getPaymentRequests(merchantId: string): Promise<PaymentRequest[]> {
+  if (IS_DEMO) return [...demo().requests].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("payment_requests")
+    .select("*")
+    .eq("merchant_id", merchantId)
+    .order("created_at", { ascending: false })
+    .limit(12);
+  if (error) throw error;
+  return (data ?? []) as PaymentRequest[];
 }
 
 export async function logEvent(slug: string, event: EventName, kind: MethodKind | null) {
   if (IS_DEMO) {
-    if (slug === demo().merchant.slug) demo().events.push({ event, kind, at: Date.now() });
+    if (slug === demo().merchant.slug && billingOf(demo().merchant).live) demo().events.push({ event, kind, at: Date.now() });
     return;
   }
   const supabase = await createClient();
   await supabase.rpc("log_page_event", { p_slug: slug, p_event: event, p_kind: kind });
+}
+
+// ───────────────────────── plans & settings (editable in /admin) ─────────────────────────
+
+type PlanRow = {
+  id: PlanId;
+  name: string;
+  tagline: string;
+  features: string[];
+  method_limit: number | null;
+  branding: boolean;
+  addons: boolean;
+};
+
+export async function getPlans(): Promise<Plans> {
+  if (IS_DEMO) return demo().plans;
+  const supabase = await createClient();
+  const [plans, prices] = await Promise.all([
+    supabase.from("plans").select("*"),
+    supabase.from("plan_prices").select("plan, cycle, amount"),
+  ]);
+  if (plans.error || prices.error || !plans.data?.length) return PLANS;
+  const price = (id: PlanId, cycle: string, fallback: number) =>
+    prices.data.find((r) => r.plan === id && r.cycle === cycle)?.amount ?? fallback;
+  const out = structuredClone(PLANS);
+  for (const r of plans.data as PlanRow[]) {
+    out[r.id] = {
+      ...out[r.id],
+      name: r.name,
+      tagline: r.tagline,
+      features: r.features,
+      methodLimit: r.method_limit ?? Number.POSITIVE_INFINITY,
+      branding: r.branding,
+      addons: r.addons,
+      monthly: price(r.id, "monthly", out[r.id].monthly),
+      annual: price(r.id, "annual", out[r.id].annual),
+    };
+  }
+  return out;
+}
+
+export async function getBillingDest(): Promise<BillingDest> {
+  const env = envBillingDest();
+  const pick = (saved: string | undefined, fallback: string) => (saved && saved.trim() ? saved.trim() : fallback);
+  if (IS_DEMO) {
+    const st = demo().settings;
+    return {
+      instapay: pick(st.instapay, env.instapay),
+      wallet: pick(st.wallet, env.wallet),
+      holder: pick(st.holder, env.holder),
+      fawry: st.fawry ?? env.fawry,
+    };
+  }
+  const supabase = await createClient();
+  const { data } = await supabase.from("app_settings").select("key, value");
+  const get = (k: string) => data?.find((r) => r.key === k)?.value;
+  return {
+    instapay: pick(get("billing_instapay"), env.instapay),
+    wallet: pick(get("billing_wallet"), env.wallet),
+    holder: pick(get("billing_holder"), env.holder),
+    fawry: get("fawry_enabled") === "1" || env.fawry,
+  };
+}
+
+// ───────────────────────── staff ─────────────────────────
+
+/** In demo mode the demo user is staff, so /admin can be tried. */
+export async function isStaff(): Promise<boolean> {
+  if (IS_DEMO) return true;
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("is_staff");
+  return data === true;
+}
+
+export type AdminRequest = PaymentRequest & { merchant: Pick<Merchant, "business_name" | "slug" | "paid_until"> | null };
+
+export async function adminRequests(status: "pending" | "all"): Promise<AdminRequest[]> {
+  if (IS_DEMO) {
+    const d = demo();
+    return d.requests
+      .filter((r) => status === "all" || r.status === "pending")
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .map((r) => ({ ...r, merchant: { business_name: d.merchant.business_name, slug: d.merchant.slug, paid_until: d.merchant.paid_until } }));
+  }
+  const supabase = await createClient();
+  let q = supabase
+    .from("payment_requests")
+    .select("*, merchant:merchants(business_name, slug, paid_until)")
+    .order("created_at", { ascending: status === "pending" })
+    .limit(100);
+  if (status === "pending") q = q.eq("status", "pending");
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []) as AdminRequest[];
+}
+
+export async function adminMerchants(): Promise<Merchant[]> {
+  if (IS_DEMO) return [demo().merchant];
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("merchants").select("*").order("created_at", { ascending: false }).limit(500);
+  if (error) throw error;
+  return (data ?? []) as Merchant[];
 }

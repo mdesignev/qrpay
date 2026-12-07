@@ -13,6 +13,26 @@ export type Merchant = {
   cta_text: string;
   plan: PlanId;
   verified: boolean;
+  billing_cycle: BillingCycle;
+  /** ISO time the paid period ends; null until the first payment is confirmed. */
+  paid_until: string | null;
+};
+
+export type BillingCycle = "monthly" | "annual";
+export type BillingMethod = "fawry" | "transfer";
+
+export type PaymentRequest = {
+  id: string;
+  merchant_id: string;
+  plan: PlanId;
+  cycle: BillingCycle;
+  amount: number;
+  method: BillingMethod;
+  reference: string;
+  status: "pending" | "approved" | "rejected";
+  note: string | null;
+  created_at: string;
+  reviewed_at: string | null;
 };
 
 export type PaymentMethod = {
@@ -26,11 +46,18 @@ export type PaymentMethod = {
 };
 
 export type PublicPage = {
+  locked?: false;
   merchant: Pick<
     Merchant,
     "slug" | "business_name" | "account_holder_name" | "category" | "city" | "logo_url" | "brand_color" | "cta_text" | "plan" | "verified"
   >;
   methods: Pick<PaymentMethod, "id" | "kind" | "handle" | "link">[];
+};
+
+/** What a payer sees while the merchant's subscription is unpaid: name and colour, no wallets. */
+export type LockedPage = {
+  locked: true;
+  merchant: Pick<Merchant, "slug" | "business_name" | "brand_color">;
 };
 
 export type EventName = "view" | "method_select" | "copy" | "open_link";
