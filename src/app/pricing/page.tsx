@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { ADDON_PRICE_YEARLY, GRACE_HOURS } from "@/lib/plans";
+import { getPlans } from "@/lib/data";
 import { PlansGrid } from "./plans-grid";
 
 export const metadata: Metadata = { title: "الأسعار" };
 
-export default function PricingPage() {
+export default async function PricingPage() {
+  const plans = await getPlans();
   return (
     <>
       <SiteHeader tone="cobalt" />
@@ -20,7 +22,7 @@ export default function PricingPage() {
         </section>
         <section style={{ background: "linear-gradient(var(--color-blue) 0 170px, var(--color-cloud) 170px)" }}>
           <div className="mx-auto max-w-6xl px-5 pb-16">
-            <PlansGrid />
+            <PlansGrid plans={plans} />
           </div>
         </section>
         <section aria-labelledby="notes" className="mx-auto w-full max-w-6xl px-5 pb-20">

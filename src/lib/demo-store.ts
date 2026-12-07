@@ -1,11 +1,16 @@
 import "server-only";
-import type { EventName, Merchant, PaymentMethod } from "./types";
+import type { BillingDest } from "./billing";
+import { PLANS, type Plans } from "./plans";
+import type { EventName, Merchant, PaymentMethod, PaymentRequest } from "./types";
 import type { MethodKind } from "./methods";
 
 // In-memory store used only in demo mode (no Supabase keys). Resets on server restart.
 type Store = {
   merchant: Merchant;
   methods: PaymentMethod[];
+  requests: PaymentRequest[];
+  plans: Plans;
+  settings: Partial<BillingDest>;
   events: { event: EventName; kind: MethodKind | null; at: number }[];
 };
 
@@ -38,11 +43,17 @@ function seed(): Store {
       cta_text: "ادفع بمحفظتك",
       plan: "pro",
       verified: true,
+      billing_cycle: "monthly",
+      // Paid through the next 20 days so /demo stays public; the billing page can still be tried.
+      paid_until: new Date(now + 20 * day).toISOString(),
     },
     methods: [
       { id: "m1", merchant_id: id, kind: "instapay", handle: "demo@instapay", link: null, position: 0, is_active: true },
       { id: "m2", merchant_id: id, kind: "vodafone_cash", handle: "01000000000", link: null, position: 1, is_active: true },
     ],
+    requests: [],
+    plans: structuredClone(PLANS),
+    settings: {},
     events,
   };
 }
@@ -50,4 +61,23 @@ function seed(): Store {
 export function demo(): Store {
   if (!g.__qrpayDemo) g.__qrpayDemo = seed();
   return g.__qrpayDemo;
+}
+
+/** Same effect as public.review_payment_request() in SQL, on the in-memory demo data. */
+export function demoApplyReview(id: string, approve: boolean, note: string | null) {
+  const d = demo();
+  const r = d.requests.find((x) => x.id === id && x.status === "pending");
+  if (!r) return false;
+  r.status = approve ? "approved" : "rejected";
+  r.reviewed_at = new Date().toISOString();
+  r.note = note || (approve ? null : "مش لاقيين التحويل ده. راجع الرقم وابعت تاني.");
+  if (approve) {
+    const m = d.merchant;
+    const from = Math.max(Date.now(), m.paid_until ? Date.parse(m.paid_until) : 0);
+    const until = new Date(from);
+    if (r.cycle === "annual") until.setFullYear(until.getFullYear() + 1);
+    else until.setMonth(until.getMonth() + 1);
+    Object.assign(m, { plan: r.plan, billing_cycle: r.cycle, paid_until: until.toISOString() });
+  }
+  return true;
 }

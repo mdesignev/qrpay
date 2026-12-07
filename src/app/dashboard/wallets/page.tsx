@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { getMethods, getSession } from "@/lib/data";
-import { methodLimit } from "@/lib/plans";
+import { getMethods, getPlans, getSession } from "@/lib/data";
 import { AddWallet, MethodRow } from "./wallets-client";
 
 export const metadata: Metadata = { title: "المحافظ" };
@@ -8,7 +7,7 @@ export const metadata: Metadata = { title: "المحافظ" };
 export default async function WalletsPage() {
   const m = (await getSession())!.merchant!;
   const methods = await getMethods(m.id);
-  const limit = methodLimit(m.plan);
+  const limit = (await getPlans())[m.plan].methodLimit;
 
   return (
     <div className="mx-auto flex max-w-md flex-col gap-4">

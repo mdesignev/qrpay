@@ -3,10 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { AUTH_CHANNEL, IS_DEMO } from "@/lib/env";
-import { demo } from "@/lib/demo-store";
-import { getSession, logEvent } from "@/lib/data";
+import { demo, demoApplyReview } from "@/lib/demo-store";
+import { getBillingDest, getPlans, getSession, logEvent } from "@/lib/data";
 import { METHOD_KINDS, normalizeDigits, validateHandle, validateInstapayLink, type MethodKind } from "@/lib/methods";
-import { methodLimit } from "@/lib/plans";
+import { isPlanId } from "@/lib/plans";
 import { normalizeSlug, validateSlug } from "@/lib/slug";
 import { createClient } from "@/lib/supabase/server";
 import type { EventName } from "@/lib/types";
@@ -163,7 +163,7 @@ export async function addMethod(_: FormState, fd: FormData): Promise<FormState> 
 
   if (IS_DEMO) {
     const d = demo();
-    if (d.methods.length >= methodLimit(d.merchant.plan)) return { error: "LIMIT" };
+    if (d.methods.length >= (await getPlans())[d.merchant.plan].methodLimit) return { error: "LIMIT" };
     d.methods.push({
       id: crypto.randomUUID(),
       merchant_id: d.merchant.id,
@@ -286,4 +286,83 @@ export async function completeOnboarding(input: OnboardingInput): Promise<FormSt
     );
   }
   redirect("/dashboard?welcome=1");
+}
+
+// ───────────────────────── subscription ─────────────────────────
+
+/** Merchant reports a payment; staff confirm it. The amount is set from the price table, not the form. */
+export async function requestPayment(_: FormState, fd: FormData): Promise<FormState> {
+  const plan = str(fd, "plan");
+  const cycle = str(fd, "cycle") === "annual" ? "annual" : "monthly";
+  const method = str(fd, "method") === "fawry" ? "fawry" : "transfer";
+  const reference = normalizeDigits(str(fd, "reference"));
+  if (!isPlanId(plan)) return { error: "اختار الخطة." };
+  if (method === "fawry" && !(await getBillingDest()).fawry) return { error: "الدفع بفوري لسه مش متاح. استخدم التحويل." };
+  if (reference.length < 3 || reference.length > 80)
+    return {
+      error:
+        method === "fawry"
+          ? "اكتب الرقم المرجعي اللي في إيصال فوري."
+          : "اكتب الرقم اللي حوّلت منه أو رقم العملية اللي في رسالة التحويل.",
+    };
+
+  if (IS_DEMO) {
+    const d = demo();
+    if (d.requests.some((r) => r.status === "pending")) return { error: "عندك طلب لسه بنراجعه." };
+    const price = (await getPlans())[plan];
+    d.requests.push({
+      id: crypto.randomUUID(),
+      merchant_id: d.merchant.id,
+      plan,
+      cycle,
+      amount: cycle === "annual" ? price.annual : price.monthly,
+      method,
+      reference,
+      status: "pending",
+      note: null,
+      created_at: new Date().toISOString(),
+      reviewed_at: null,
+    });
+    revalidatePath("/dashboard", "layout");
+    return { ok: true };
+  }
+
+  const session = await getSession();
+  if (!session?.merchant) redirect("/onboarding");
+  const supabase = await createClient();
+  // amount is overwritten by the fill_request_amount trigger; 0 only satisfies the column.
+  const { error } = await supabase
+    .from("payment_requests")
+    .insert({ merchant_id: session.userId, plan, cycle, method, reference, amount: 0 });
+  if (error) {
+    if (error.code === "23505") return { error: "عندك طلب لسه بنراجعه." };
+    return { error: "مقدرناش نسجّل الطلب. جرّب تاني." };
+  }
+  revalidatePath("/dashboard", "layout");
+  return { ok: true };
+}
+
+/**
+ * Demo mode only: plays the staff side so the whole cycle can be tried locally.
+ * In production, review happens in /admin through public.staff_review_payment().
+ */
+export async function demoReview(fd: FormData) {
+  if (!IS_DEMO) return;
+  demoApplyReview(str(fd, "id"), str(fd, "approve") === "1", null);
+  revalidatePath("/", "layout");
+}
+
+/** Demo mode only: jump the subscription to a state to preview the banners and the paused page. */
+export async function demoSetState(fd: FormData) {
+  if (!IS_DEMO) return;
+  const m = demo().merchant;
+  const hour = 3_600_000;
+  const state = str(fd, "state");
+  m.paid_until =
+    state === "unpaid"
+      ? null
+      : new Date(
+          Date.now() + (state === "soon" ? 3 * 24 * hour : state === "grace" ? -10 * hour : state === "expired" ? -72 * hour : 20 * 24 * hour),
+        ).toISOString();
+  revalidatePath("/", "layout");
 }

@@ -22,8 +22,10 @@ export const ADDON_PRICE_YEARLY = 79;
 /** Hours a merchant keeps their page after a missed renewal. */
 export const GRACE_HOURS = 48;
 
-// Defaults only: the admin dashboard will own these values, editable without code.
-export const PLANS: Record<PlanId, Plan> = {
+export type Plans = Record<PlanId, Plan>;
+
+// Defaults and demo values. With a database, the plans and plan_prices tables win (edited in /admin).
+export const PLANS: Plans = {
   plus: {
     id: "plus",
     name: "بلس",
@@ -61,8 +63,8 @@ export const PLANS: Record<PlanId, Plan> = {
 
 export const PLAN_ORDER: PlanId[] = ["plus", "pro", "ultimate"];
 
-export function methodLimit(plan: PlanId) {
-  return PLANS[plan]?.methodLimit ?? 2;
+export function isPlanId(v: unknown): v is PlanId {
+  return typeof v === "string" && (PLAN_ORDER as string[]).includes(v);
 }
 
 export function formatEGP(n: number) {

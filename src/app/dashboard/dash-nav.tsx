@@ -28,6 +28,16 @@ const ITEMS = [
     ),
   },
   {
+    href: "/dashboard/billing",
+    label: "الاشتراك",
+    icon: (
+      <>
+        <rect x="3" y="5" width="18" height="14" rx="2" />
+        <path d="M3 10h18M7 15h4" />
+      </>
+    ),
+  },
+  {
     href: "/dashboard/settings",
     label: "الإعدادات",
     icon: (
@@ -71,7 +81,7 @@ export function DashNav() {
       {/* phone: bottom bar */}
       <nav
         aria-label="لوحة التحكم"
-        className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line-soft bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line-soft bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {ITEMS.map((i) => (
           <Link
