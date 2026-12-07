@@ -6,7 +6,7 @@ import type { BillingDest } from "@/lib/billing";
 import type { FormState } from "@/app/actions";
 import { saveSettings } from "../actions";
 
-export function SettingsForm({ dest }: { dest: BillingDest }) {
+export function SettingsForm({ dest, addonPrice }: { dest: BillingDest; addonPrice: number }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveSettings, undefined);
   return (
     <form action={action} className="flex max-w-xl flex-col gap-4 rounded-[28px] bg-white p-6">
@@ -22,6 +22,10 @@ export function SettingsForm({ dest }: { dest: BillingDest }) {
         الاسم اللي بيظهر في التحويل
         <input name="holder" defaultValue={dest.holder} className={`${field.input} ltr text-end`} />
         <span className={field.hint}>التاجر بيقارنه بالاسم اللي بيظهرله في التطبيق قبل ما يأكد.</span>
+      </label>
+      <label className={field.label}>
+        سعر الإضافة في السنة (ج.م)
+        <input name="addon_price" inputMode="numeric" defaultValue={addonPrice} required className={`${field.input} font-num`} />
       </label>
       <label className="flex min-h-11 items-center gap-3 font-bold">
         <input type="checkbox" name="fawry" defaultChecked={dest.fawry} className="h-5 w-5 accent-blue" />

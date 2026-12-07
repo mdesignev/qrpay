@@ -6,19 +6,13 @@ import { useGSAP } from "@gsap/react";
 import { track } from "@/app/actions";
 import { MethodBadge } from "@/components/brand";
 import { Icon } from "@/components/ui";
-import { METHODS, formatHandle } from "@/lib/methods";
+import { formatHandle } from "@/lib/methods";
+import { PAY_T, type Lang } from "@/lib/pay-i18n";
 import type { PublicPage } from "@/lib/types";
 
 gsap.registerPlugin(useGSAP);
 
-type Props = { slug: string; methods: PublicPage["methods"]; holder: string; cta: string; ink: string };
-
-const STEP_HINT: Record<string, string> = {
-  instapay: "افتح InstaPay وحوّل على العنوان ده",
-  vodafone_cash: "افتح فودافون كاش ← تحويل أموال",
-  orange_cash: "افتح أورانج كاش ← تحويل أموال",
-  etisalat_cash: "افتح اتصالات كاش ← تحويل أموال",
-};
+type Props = { slug: string; methods: PublicPage["methods"]; holder: string; cta: string; ink: string; lang?: Lang };
 
 const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -28,7 +22,8 @@ function tail(kind: string, handle: string) {
   return `•••• ${handle.slice(-4)}`;
 }
 
-export function PayPicker({ slug, methods, holder, cta, ink }: Props) {
+export function PayPicker({ slug, methods, holder, cta, ink, lang = "ar" }: Props) {
+  const t = PAY_T[lang];
   // With a single method there is nothing to choose: open it straight away.
   const [open, setOpen] = useState<string | null>(methods.length === 1 ? methods[0].id : null);
   const [copied, setCopied] = useState(false);
@@ -66,8 +61,8 @@ export function PayPicker({ slug, methods, holder, cta, ink }: Props) {
   if (methods.length === 0) {
     return (
       <section className="mx-5 rounded-[26px] bg-white p-6 text-center text-night">
-        <p className="font-bold">لسه مفيش وسيلة دفع هنا.</p>
-        <p className="mt-1 text-sm text-muted">اسأل في المحل.</p>
+        <p className="font-bold">{t.empty}</p>
+        <p className="mt-1 text-sm text-muted">{t.askShop}</p>
       </section>
     );
   }
@@ -92,7 +87,6 @@ export function PayPicker({ slug, methods, holder, cta, ink }: Props) {
       <ul aria-labelledby="choose" className="flex flex-col gap-3">
         {methods.map((m) => {
           const isOpen = m.id === open;
-          const spec = METHODS[m.kind];
           if (!isOpen) {
             return (
               <li key={m.id}>
@@ -108,7 +102,7 @@ export function PayPicker({ slug, methods, holder, cta, ink }: Props) {
                   className="flex min-h-16 w-full items-center gap-3 rounded-full bg-white px-3 text-start text-night transition hover:ring-4 hover:ring-sun active:scale-[0.98]"
                 >
                   <MethodBadge kind={m.kind} size={40} />
-                  <span className="flex-1 text-lg font-bold">{spec.name}</span>
+                  <span className="flex-1 text-lg font-bold">{t.methods[m.kind]}</span>
                   <span className="ltr pe-2 font-num text-sm text-muted">{tail(m.kind, m.handle)}</span>
                 </button>
               </li>
@@ -119,17 +113,19 @@ export function PayPicker({ slug, methods, holder, cta, ink }: Props) {
               <section
                 id={`panel-${m.id}`}
                 data-panel={m.id}
-                aria-label={spec.name}
+                aria-label={t.methods[m.kind]}
                 className="relative flex flex-col gap-3 rounded-[28px] bg-sun p-5 text-night"
               >
                 <div className="flex items-center gap-3">
                   <MethodBadge kind={m.kind} size={40} />
-                  <span className="text-lg font-bold">{spec.name}</span>
+                  <span className="text-lg font-bold">{t.methods[m.kind]}</span>
                 </div>
                 <p className="ltr select-all text-center font-num text-[30px] font-bold leading-tight break-all">
                   {formatHandle(m.kind, m.handle)}
                 </p>
-                <p className="text-center text-sm">باسم: {holder}</p>
+                <p className="text-center text-sm">
+                  {t.holder} {holder}
+                </p>
 
                 {m.kind === "instapay" && m.link && (
                   <a
@@ -138,7 +134,7 @@ export function PayPicker({ slug, methods, holder, cta, ink }: Props) {
                     onClick={() => track(slug, "open_link", m.kind).catch(() => {})}
                     className="inline-flex min-h-14 items-center justify-center rounded-full bg-night px-6 text-lg font-bold text-white hover:bg-blue"
                   >
-                    افتح InstaPay وادفع
+                    {t.openInstapay}
                   </a>
                 )}
                 <button
@@ -151,9 +147,9 @@ export function PayPicker({ slug, methods, holder, cta, ink }: Props) {
                   }`}
                 >
                   <Icon name={copied ? "check" : "copy"} size={22} />
-                  {m.kind === "instapay" ? "انسخ العنوان" : "انسخ الرقم"}
+                  {m.kind === "instapay" ? t.copyAddress : t.copyNumber}
                 </button>
-                <p className="text-center text-sm">{STEP_HINT[m.kind]}</p>
+                <p className="text-center text-sm">{t.hints[m.kind]}</p>
 
                 {copied && (
                   <span
@@ -161,11 +157,11 @@ export function PayPicker({ slug, methods, holder, cta, ink }: Props) {
                     aria-hidden="true"
                     className="pointer-events-none absolute end-4 top-4 -rotate-[4deg] rounded-xl bg-blue px-3 py-1 font-display text-xl text-white"
                   >
-                    اتنسخ!
+                    {t.copied}
                   </span>
                 )}
                 <p role="status" className="sr-only">
-                  {copied ? "اتنسخ. افتح التطبيق وحوّل." : ""}
+                  {copied ? t.copiedSr : ""}
                 </p>
               </section>
             </li>
@@ -175,7 +171,7 @@ export function PayPicker({ slug, methods, holder, cta, ink }: Props) {
 
       <p className="flex items-center justify-center gap-2 px-2 text-center text-[13px] leading-relaxed" style={{ color: ink }}>
         <span aria-hidden="true">⚠︎</span>
-        قبل ما تأكد التحويل، اتأكد إن اسم المستلم «{holder}»
+        {t.checkName(holder)}
       </p>
     </div>
   );

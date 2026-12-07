@@ -10,9 +10,9 @@ import type { BillingCycle } from "@/lib/types";
 import type { BillingDest as Dest } from "@/lib/billing";
 
 const WALLET_BY_PREFIX: Record<string, string> = { "010": "فودافون كاش", "011": "اتصالات كاش", "012": "أورانج كاش", "015": "WE Pay" };
-const walletLabel = (n: string) => `محفظة ${WALLET_BY_PREFIX[n.slice(0, 3)] ?? ""}`.trim();
+export const walletLabel = (n: string) => `محفظة ${WALLET_BY_PREFIX[n.slice(0, 3)] ?? ""}`.trim();
 
-function CopyRow({ label, value }: { label: string; value: string }) {
+export function CopyRow({ label, value }: { label: string; value: string }) {
   const [done, setDone] = useState(false);
   return (
     <div className="flex items-center justify-between gap-3 rounded-2xl bg-white px-4 py-2">

@@ -21,7 +21,9 @@ export function QrImage({
   dark = "#0B1A8C",
   className,
   logo,
+  label = "كود QR لصفحة الدفع",
 }: {
+  label?: string;
   text: string;
   dark?: string;
   className?: string;
@@ -37,7 +39,7 @@ export function QrImage({
     };
   }, [text, dark]);
   return (
-    <div role="img" aria-label="كود QR لصفحة الدفع" className={`relative ${className ?? ""}`}>
+    <div role="img" aria-label={label} className={`relative ${className ?? ""}`}>
       {/* qrcode returns a self-contained, trusted SVG string. */}
       <div className="h-full w-full [&_svg]:h-full [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: svg }} />
       {logo && (

@@ -13,7 +13,7 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
   if (!session.merchant) redirect("/onboarding");
   const m = session.merchant;
   const billing = billingOf(m);
-  const pending = (await getPaymentRequests(m.id)).some((r) => r.status === "pending");
+  const pending = (await getPaymentRequests(m.id)).some((r) => r.status === "pending" && r.kind === "subscription");
 
   return (
     <>

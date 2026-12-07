@@ -4,8 +4,16 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { AUTH_CHANNEL, IS_DEMO } from "@/lib/env";
 import { demo, demoApplyReview } from "@/lib/demo-store";
-import { getBillingDest, getPlans, getSession, logEvent } from "@/lib/data";
-import { METHOD_KINDS, normalizeDigits, validateHandle, validateInstapayLink, type MethodKind } from "@/lib/methods";
+import type { AddonKey } from "@/lib/addons";
+import {
+  getAddonCatalog,
+  getAddonPrice,
+  getBillingDest,
+  getPlans,
+  getSession,
+  logEvent,
+} from "@/lib/data";
+import { METHOD_KINDS, normalizeDigits, toAsciiDigits, validateHandle, validateInstapayLink, type MethodKind } from "@/lib/methods";
 import { isPlanId } from "@/lib/plans";
 import { normalizeSlug, validateSlug } from "@/lib/slug";
 import { createClient } from "@/lib/supabase/server";
@@ -42,7 +50,7 @@ export async function sendCode(_: FormState, fd: FormData): Promise<FormState> {
 export async function verifyCode(_: FormState, fd: FormData): Promise<FormState> {
   if (IS_DEMO) redirect("/dashboard");
   const target = str(fd, "target");
-  const token = normalizeDigits(str(fd, "code"));
+  const token = toAsciiDigits(str(fd, "code")).replace(/\s/g, "");
   const next = safeNext(str(fd, "next"));
   const supabase = await createClient();
   const { error } =
@@ -295,7 +303,7 @@ export async function requestPayment(_: FormState, fd: FormData): Promise<FormSt
   const plan = str(fd, "plan");
   const cycle = str(fd, "cycle") === "annual" ? "annual" : "monthly";
   const method = str(fd, "method") === "fawry" ? "fawry" : "transfer";
-  const reference = normalizeDigits(str(fd, "reference"));
+  const reference = toAsciiDigits(str(fd, "reference")).replace(/\s/g, "");
   if (!isPlanId(plan)) return { error: "اختار الخطة." };
   if (method === "fawry" && !(await getBillingDest()).fawry) return { error: "الدفع بفوري لسه مش متاح. استخدم التحويل." };
   if (reference.length < 3 || reference.length > 80)
@@ -308,13 +316,15 @@ export async function requestPayment(_: FormState, fd: FormData): Promise<FormSt
 
   if (IS_DEMO) {
     const d = demo();
-    if (d.requests.some((r) => r.status === "pending")) return { error: "عندك طلب لسه بنراجعه." };
+    if (d.requests.some((r) => r.status === "pending" && r.kind === "subscription")) return { error: "عندك طلب لسه بنراجعه." };
     const price = (await getPlans())[plan];
     d.requests.push({
       id: crypto.randomUUID(),
       merchant_id: d.merchant.id,
+      kind: "subscription",
       plan,
       cycle,
+      addon_key: null,
       amount: cycle === "annual" ? price.annual : price.monthly,
       method,
       reference,
@@ -365,4 +375,51 @@ export async function demoSetState(fd: FormData) {
           Date.now() + (state === "soon" ? 3 * 24 * hour : state === "grace" ? -10 * hour : state === "expired" ? -72 * hour : 20 * 24 * hour),
         ).toISOString();
   revalidatePath("/", "layout");
+}
+
+// ───────────────────────── add-ons ─────────────────────────
+
+export async function requestAddon(_: FormState, fd: FormData): Promise<FormState> {
+  const key = str(fd, "addon") as AddonKey;
+  const method = str(fd, "method") === "fawry" ? "fawry" : "transfer";
+  const reference = toAsciiDigits(str(fd, "reference")).replace(/\s/g, "");
+  const session = await getSession();
+  if (!session?.merchant) redirect("/onboarding");
+  if (session.merchant.plan !== "ultimate") return { error: "الإضافات متاحة في خطة التيميت بس." };
+  const addon = (await getAddonCatalog()).find((a) => a.key === key && a.available);
+  if (!addon) return { error: "الإضافة دي مش متاحة دلوقتي." };
+  if (method === "fawry" && !(await getBillingDest()).fawry) return { error: "الدفع بفوري لسه مش متاح. استخدم التحويل." };
+  if (reference.length < 3 || reference.length > 80)
+    return { error: "اكتب الرقم اللي حوّلت منه أو رقم العملية اللي في رسالة التحويل." };
+
+  if (IS_DEMO) {
+    const d = demo();
+    if (d.requests.some((r) => r.status === "pending" && r.addon_key === key)) return { error: "طلب الإضافة دي لسه بنراجعه." };
+    d.requests.push({
+      id: crypto.randomUUID(),
+      merchant_id: d.merchant.id,
+      kind: "addon",
+      plan: null,
+      cycle: null,
+      addon_key: key,
+      amount: await getAddonPrice(),
+      method,
+      reference,
+      status: "pending",
+      note: null,
+      created_at: new Date().toISOString(),
+      reviewed_at: null,
+    });
+  } else {
+    const supabase = await createClient();
+    const { error } = await supabase
+      .from("payment_requests")
+      .insert({ merchant_id: session.userId, kind: "addon", addon_key: key, method, reference, amount: 0 });
+    if (error) {
+      if (error.code === "23505") return { error: "طلب الإضافة دي لسه بنراجعه." };
+      return { error: "مقدرناش نسجّل الطلب. جرّب تاني." };
+    }
+  }
+  revalidatePath("/dashboard", "layout");
+  return { ok: true };
 }

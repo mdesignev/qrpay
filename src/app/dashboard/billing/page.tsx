@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { demoReview, demoSetState } from "@/app/actions";
 import { billingOf, formatDate } from "@/lib/billing";
-import { getBillingDest, getPaymentRequests, getPlans, getSession } from "@/lib/data";
+import { getAddonCatalog, getBillingDest, getPaymentRequests, getPlans, getSession } from "@/lib/data";
+import { requestLabel } from "@/lib/requests";
 import { IS_DEMO } from "@/lib/env";
 import { formatEGP, isPlanId } from "@/lib/plans";
 import { BillingForm } from "./billing-form";
@@ -15,8 +16,10 @@ export default async function BillingPage({ searchParams }: PageProps<"/dashboar
   const m = (await getSession())!.merchant!;
   const requests = await getPaymentRequests(m.id);
   const b = billingOf(m);
-  const open = requests.find((r) => r.status === "pending");
-  const lastRejected = requests[0]?.status === "rejected" ? requests[0] : null;
+  const open = requests.find((r) => r.status === "pending" && r.kind === "subscription");
+  const lastSub = requests.find((r) => r.kind === "subscription");
+  const lastRejected = lastSub?.status === "rejected" ? lastSub : null;
+  const catalog = await getAddonCatalog();
   const PLANS = await getPlans();
   const wanted = isPlanId(sp.plan) ? sp.plan : m.plan;
   const dest = await getBillingDest();
@@ -43,7 +46,7 @@ export default async function BillingPage({ searchParams }: PageProps<"/dashboar
       {open ? (
         <section aria-label="طلب الدفع" className="flex flex-col gap-3 rounded-[30px] bg-sun p-6">
           <p className="text-lg font-bold">
-            طلبك ({PLANS[open.plan].name} {open.cycle === "annual" ? "سنوي" : "شهري"}، {formatEGP(open.amount)} ج.م) وصل وبنراجعه.
+            طلبك ({requestLabel(open, PLANS, catalog)}، {formatEGP(open.amount)} ج.م) وصل وبنراجعه.
           </p>
           <p>بنأكد التحويل في العادة خلال ساعات الشغل، وصفحتك بتتفعّل لوحدها بعدها.</p>
           {IS_DEMO && (
@@ -79,7 +82,7 @@ export default async function BillingPage({ searchParams }: PageProps<"/dashboar
             {requests.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[20px] bg-white px-5 py-3">
                 <span>
-                  {PLANS[r.plan].name} {r.cycle === "annual" ? "سنوي" : "شهري"} · {formatEGP(r.amount)} ج.م ·{" "}
+                  {requestLabel(r, PLANS, catalog)} · {formatEGP(r.amount)} ج.م ·{" "}
                   {r.method === "fawry" ? "فوري" : "تحويل"}
                 </span>
                 <span className="text-sm text-muted">

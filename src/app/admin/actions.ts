@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { isStaff } from "@/lib/data";
 import { demo, demoApplyReview } from "@/lib/demo-store";
 import { IS_DEMO } from "@/lib/env";
-import { normalizeDigits } from "@/lib/methods";
+import { normalizeDigits, toAsciiDigits } from "@/lib/methods";
 import { isPlanId } from "@/lib/plans";
 import { createClient } from "@/lib/supabase/server";
 import type { FormState } from "@/app/actions";
@@ -47,7 +47,7 @@ export async function setVerified(fd: FormData) {
 }
 
 const money = (v: string) => {
-  const n = Number(normalizeDigits(v).replace(/[,\s]/g, ""));
+  const n = Number(toAsciiDigits(v).replace(/[,\s]/g, ""));
   return Number.isInteger(n) && n > 0 && n < 1_000_000 ? n : null;
 };
 
@@ -62,7 +62,7 @@ export async function updatePlan(_: FormState, fd: FormData): Promise<FormState>
     .map((l) => l.trim())
     .filter(Boolean)
     .slice(0, 12);
-  const limitRaw = normalizeDigits(str(fd, "method_limit"));
+  const limitRaw = toAsciiDigits(str(fd, "method_limit")).trim();
   const limit = limitRaw === "" ? null : Number(limitRaw);
   const monthly = money(str(fd, "monthly"));
   const annual = money(str(fd, "annual"));
@@ -108,10 +108,12 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
   const wallet = normalizeDigits(str(fd, "wallet"));
   const holder = str(fd, "holder").slice(0, 80);
   const fawry = fd.get("fawry") === "on";
+  const addonPrice = money(str(fd, "addon_price"));
+  if (!addonPrice) return { error: "اكتب سعر الإضافة بالجنيه." };
   if (instapay && !/^[a-z0-9._-]+@instapay$/.test(instapay)) return { error: "عنوان InstaPay لازم يخلص بـ @instapay." };
   if (wallet && !/^01[0125]\d{8}$/.test(wallet)) return { error: "رقم المحفظة 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015." };
   if (IS_DEMO) {
-    demo().settings = { instapay, wallet, holder, fawry };
+    demo().settings = { instapay, wallet, holder, fawry, addonPrice };
   } else {
     const supabase = await createClient();
     for (const [key, value] of [
@@ -119,6 +121,7 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
       ["billing_wallet", wallet],
       ["billing_holder", holder],
       ["fawry_enabled", fawry ? "1" : ""],
+      ["addon_price", String(addonPrice)],
     ]) {
       const { error } = await supabase.rpc("staff_set_setting", { p_key: key, p_value: value });
       if (error) return { error: "مقدرناش نحفظ. جرّب تاني." };

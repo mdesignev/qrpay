@@ -28,6 +28,18 @@ const ITEMS = [
     ),
   },
   {
+    href: "/dashboard/addons",
+    label: "الإضافات",
+    icon: (
+      <>
+        <rect x="4" y="4" width="7" height="7" rx="2" />
+        <rect x="13" y="4" width="7" height="7" rx="2" />
+        <rect x="4" y="13" width="7" height="7" rx="2" />
+        <path d="M16.5 13v7M13 16.5h7" />
+      </>
+    ),
+  },
+  {
     href: "/dashboard/billing",
     label: "الاشتراك",
     icon: (
@@ -81,19 +93,19 @@ export function DashNav() {
       {/* phone: bottom bar */}
       <nav
         aria-label="لوحة التحكم"
-        className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line-soft bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-line-soft bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {ITEMS.map((i) => (
           <Link
             key={i.href}
             href={i.href}
             aria-current={isOn(i.href) ? "page" : undefined}
-            className={`group flex min-h-16 flex-col items-center justify-center gap-1 text-xs ${
+            className={`group flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] ${
               isOn(i.href) ? "font-bold text-night" : "text-muted"
             }`}
           >
             <span
-              className={`flex h-8 w-14 items-center justify-center rounded-full ${isOn(i.href) ? "bg-sun" : ""}`}
+              className={`flex h-8 w-12 items-center justify-center rounded-full ${isOn(i.href) ? "bg-sun" : ""}`}
             >
               <Icon>{i.icon}</Icon>
             </span>

@@ -65,6 +65,14 @@ const IPA = /^[a-z0-9._-]{3,40}@instapay$/i;
 // account can't point customers at a look-alike page.
 const INSTAPAY_LINK_HOSTS = ["ipn.eg", "www.ipn.eg", "instapay.eg", "www.instapay.eg"];
 
+/** Arabic-Indic and Persian digits → ASCII. For amounts and counts (normalizeDigits is for phone numbers). */
+export function toAsciiDigits(input: string) {
+  return input
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+    .replace(/٫/g, ".");
+}
+
 export function normalizeDigits(input: string) {
   // Arabic-Indic and Persian digits → ASCII, strip spaces/dashes.
   return input
