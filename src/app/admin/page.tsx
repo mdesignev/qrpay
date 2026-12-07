@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { billingOf, formatDate } from "@/lib/billing";
-import { adminRequests, getPlans } from "@/lib/data";
+import { adminRequests, getAddonCatalog, getPlans } from "@/lib/data";
+import { requestLabel } from "@/lib/requests";
 import { formatEGP } from "@/lib/plans";
 import { reviewPayment } from "./actions";
 
@@ -12,7 +13,12 @@ const when = (iso: string) =>
   new Intl.DateTimeFormat("ar-EG-u-nu-latn", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 
 export default async function AdminRequestsPage() {
-  const [pending, all, plans] = await Promise.all([adminRequests("pending"), adminRequests("all"), getPlans()]);
+  const [pending, all, plans, catalog] = await Promise.all([
+    adminRequests("pending"),
+    adminRequests("all"),
+    getPlans(),
+    getAddonCatalog(),
+  ]);
   const done = all.filter((r) => r.status !== "pending").slice(0, 20);
   return (
     <div className="flex flex-col gap-8">
@@ -48,9 +54,9 @@ export default async function AdminRequestsPage() {
                     <dd className="font-num text-2xl font-bold">{formatEGP(r.amount)} ج.م</dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-muted">الخطة</dt>
+                    <dt className="text-xs text-muted">الطلب</dt>
                     <dd className="font-bold">
-                      {plans[r.plan].name} {r.cycle === "annual" ? "سنوي" : "شهري"}
+                      {requestLabel(r, plans, catalog)}
                     </dd>
                   </div>
                   <div>
@@ -100,7 +106,7 @@ export default async function AdminRequestsPage() {
               <thead className="text-muted">
                 <tr className="border-b border-line-soft">
                   <th className="p-3 text-start font-medium">التاجر</th>
-                  <th className="p-3 text-start font-medium">الخطة</th>
+                  <th className="p-3 text-start font-medium">الطلب</th>
                   <th className="p-3 text-start font-medium">المبلغ</th>
                   <th className="p-3 text-start font-medium">المرجع</th>
                   <th className="p-3 text-start font-medium">الحالة</th>
@@ -112,7 +118,7 @@ export default async function AdminRequestsPage() {
                   <tr key={r.id} className="border-b border-line-soft last:border-0">
                     <td className="p-3 font-bold">{r.merchant?.business_name}</td>
                     <td className="p-3">
-                      {plans[r.plan].name} {r.cycle === "annual" ? "سنوي" : "شهري"}
+                      {requestLabel(r, plans, catalog)}
                     </td>
                     <td className="p-3 font-num">{formatEGP(r.amount)}</td>
                     <td className="ltr p-3 text-end font-num">{r.reference}</td>

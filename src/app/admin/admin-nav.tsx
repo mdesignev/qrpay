@@ -7,7 +7,7 @@ const items = [
   { href: "/admin", label: "طلبات الدفع" },
   { href: "/admin/merchants", label: "التجار" },
   { href: "/admin/plans", label: "الخطط والأسعار" },
-  { href: "/admin/settings", label: "حساب الاستلام" },
+  { href: "/admin/settings", label: "التحصيل" },
 ] as const;
 
 export function AdminNav({ pending }: { pending: number }) {

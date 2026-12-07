@@ -1,4 +1,5 @@
 import type { MethodKind } from "./methods";
+import type { AddonKey } from "./addons";
 import type { PlanId } from "./plans";
 
 export type Merchant = {
@@ -24,8 +25,12 @@ export type BillingMethod = "fawry" | "transfer";
 export type PaymentRequest = {
   id: string;
   merchant_id: string;
-  plan: PlanId;
-  cycle: BillingCycle;
+  kind: "subscription" | "addon";
+  /** Set for subscription requests. */
+  plan: PlanId | null;
+  cycle: BillingCycle | null;
+  /** Set for add-on requests. */
+  addon_key: AddonKey | null;
   amount: number;
   method: BillingMethod;
   reference: string;
@@ -52,6 +57,8 @@ export type PublicPage = {
     "slug" | "business_name" | "account_holder_name" | "category" | "city" | "logo_url" | "brand_color" | "cta_text" | "plan" | "verified"
   >;
   methods: Pick<PaymentMethod, "id" | "kind" | "handle" | "link">[];
+  /** Paid add-ons with their settings, keyed by add-on. Only present while active. */
+  addons?: Partial<Record<AddonKey, Record<string, unknown>>>;
 };
 
 /** What a payer sees while the merchant's subscription is unpaid: name and colour, no wallets. */
@@ -59,6 +66,18 @@ export type LockedPage = {
   locked: true;
   merchant: Pick<Merchant, "slug" | "business_name" | "brand_color">;
 };
+
+export type InboxItem = {
+  id: string;
+  kind: "proof" | "feedback";
+  payload: { payer?: string; amount?: string; rating?: number; text?: string; contact?: string };
+  /** Storage path (proofs bucket), or a data: URL in demo mode. */
+  file_path: string | null;
+  seen: boolean;
+  created_at: string;
+};
+
+export type Invoice = { id: string; amount: number; ref: string; note: string; paid: boolean; created_at: string };
 
 export type EventName = "view" | "method_select" | "copy" | "open_link";
 

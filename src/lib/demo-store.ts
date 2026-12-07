@@ -1,7 +1,8 @@
 import "server-only";
+import { ADDONS, type Addon, type MerchantAddon } from "./addons";
 import type { BillingDest } from "./billing";
 import { PLANS, type Plans } from "./plans";
-import type { EventName, Merchant, PaymentMethod, PaymentRequest } from "./types";
+import type { EventName, InboxItem, Invoice, Merchant, PaymentMethod, PaymentRequest } from "./types";
 import type { MethodKind } from "./methods";
 
 // In-memory store used only in demo mode (no Supabase keys). Resets on server restart.
@@ -10,7 +11,11 @@ type Store = {
   methods: PaymentMethod[];
   requests: PaymentRequest[];
   plans: Plans;
-  settings: Partial<BillingDest>;
+  settings: Partial<BillingDest> & { addonPrice?: number };
+  catalog: Addon[];
+  addons: MerchantAddon[];
+  inbox: InboxItem[];
+  invoices: Invoice[];
   events: { event: EventName; kind: MethodKind | null; at: number }[];
 };
 
@@ -54,6 +59,10 @@ function seed(): Store {
     requests: [],
     plans: structuredClone(PLANS),
     settings: {},
+    catalog: structuredClone(ADDONS),
+    addons: [],
+    inbox: [],
+    invoices: [],
     events,
   };
 }
@@ -71,13 +80,20 @@ export function demoApplyReview(id: string, approve: boolean, note: string | nul
   r.status = approve ? "approved" : "rejected";
   r.reviewed_at = new Date().toISOString();
   r.note = note || (approve ? null : "مش لاقيين التحويل ده. راجع الرقم وابعت تاني.");
-  if (approve) {
+  if (approve && r.kind === "addon" && r.addon_key) {
+    const existing = d.addons.find((a) => a.addon_key === r.addon_key);
+    const from = Math.max(Date.now(), existing?.active_until ? Date.parse(existing.active_until) : 0);
+    const until = new Date(from);
+    until.setFullYear(until.getFullYear() + 1);
+    if (existing) existing.active_until = until.toISOString();
+    else d.addons.push({ addon_key: r.addon_key, active_until: until.toISOString(), settings: {} });
+  } else if (approve) {
     const m = d.merchant;
     const from = Math.max(Date.now(), m.paid_until ? Date.parse(m.paid_until) : 0);
     const until = new Date(from);
     if (r.cycle === "annual") until.setFullYear(until.getFullYear() + 1);
     else until.setMonth(until.getMonth() + 1);
-    Object.assign(m, { plan: r.plan, billing_cycle: r.cycle, paid_until: until.toISOString() });
+    Object.assign(m, { plan: r.plan!, billing_cycle: r.cycle!, paid_until: until.toISOString() });
   }
   return true;
 }
