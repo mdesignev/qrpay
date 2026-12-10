@@ -42,6 +42,13 @@ try {
     await sql.unsafe(`grant usage on all sequences in schema auth to "${user}"`);
     console.log(`role ${user} ready`);
   }
+  // Staff (admin dashboard): every address in ADMIN_EMAILS that has signed in at least once.
+  const admins = (process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  if (admins.length) {
+    const added = await sql`insert into public.staff (user_id)
+      select id from auth.users where email = any(${admins}) on conflict do nothing returning user_id`;
+    console.log(`staff: ${added.length} added (${admins.length} listed)`);
+  }
   console.log("migrations up to date");
 } finally {
   await sql.end();
