@@ -8,7 +8,7 @@ import { getMerchantAddon, getSession } from "@/lib/data";
 import { demo } from "@/lib/demo-store";
 import { IS_DEMO } from "@/lib/env";
 import { toAsciiDigits } from "@/lib/methods";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/server-db";
 import type { FormState } from "./actions";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -48,8 +48,8 @@ export async function saveAddon(_: FormState, fd: FormData): Promise<FormState> 
     const a = demo().addons.find((x) => x.addon_key === key);
     if (a) a.settings = parsed.value as Record<string, unknown>;
   } else {
-    const supabase = await createClient();
-    const { error } = await supabase
+    const backend = await createClient();
+    const { error } = await backend
       .from("merchant_addons")
       .update({ settings: parsed.value })
       .eq("merchant_id", m.id)
@@ -70,11 +70,11 @@ export async function uploadAddonImage(fd: FormData): Promise<{ url?: string; er
   if (!IMAGE_TYPES.includes(file.type)) return { error: "استخدم PNG أو JPG أو WEBP." };
   const m = await ownMerchant();
   if (IS_DEMO) return { error: "رفع الصور بيشتغل بعد ربط قاعدة البيانات. تقدر تحفظ المنتج من غير صورة." };
-  const supabase = await createClient();
+  const backend = await createClient();
   const path = `${m.id}/catalog-${Date.now()}.${file.type.split("/")[1]}`;
-  const up = await supabase.storage.from("logos").upload(path, file, { contentType: file.type });
+  const up = await backend.storage.from("logos").upload(path, file, { contentType: file.type });
   if (up.error) return { error: "مقدرناش نرفع الصورة." };
-  return { url: supabase.storage.from("logos").getPublicUrl(path).data.publicUrl };
+  return { url: backend.storage.from("logos").getPublicUrl(path).data.publicUrl };
 }
 
 // ───────────── invoices ─────────────
@@ -93,8 +93,8 @@ export async function createInvoice(_: InvoiceState, fd: FormData): Promise<Invo
     id = Math.random().toString(16).slice(2, 10);
     demo().invoices.push({ id, amount: Math.round(amount * 100) / 100, ref, note, paid: false, created_at: new Date().toISOString() });
   } else {
-    const supabase = await createClient();
-    const { data, error } = await supabase
+    const backend = await createClient();
+    const { data, error } = await backend
       .from("invoices")
       .insert({ merchant_id: m.id, amount, ref, note })
       .select("id")
@@ -114,8 +114,8 @@ export async function setInvoicePaid(fd: FormData) {
     const inv = demo().invoices.find((i) => i.id === id);
     if (inv) inv.paid = paid;
   } else {
-    const supabase = await createClient();
-    await supabase.from("invoices").update({ paid }).eq("id", id).eq("merchant_id", m.id);
+    const backend = await createClient();
+    await backend.from("invoices").update({ paid }).eq("id", id).eq("merchant_id", m.id);
   }
   revalidatePath("/", "layout");
 }
@@ -126,8 +126,8 @@ export async function markInboxSeen() {
   const m = await ownMerchant();
   if (IS_DEMO) demo().inbox.forEach((i) => (i.seen = true));
   else {
-    const supabase = await createClient();
-    await supabase.from("addon_inbox").update({ seen: true }).eq("merchant_id", m.id).eq("seen", false);
+    const backend = await createClient();
+    await backend.from("addon_inbox").update({ seen: true }).eq("merchant_id", m.id).eq("seen", false);
   }
   revalidatePath("/dashboard", "layout");
 }
@@ -147,8 +147,8 @@ export async function submitFeedback(_: FormState, fd: FormData): Promise<FormSt
     d.inbox.push({ id: crypto.randomUUID(), kind: "feedback", payload: { rating, text, contact }, file_path: null, seen: false, created_at: new Date().toISOString() });
     return { ok: true };
   }
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("submit_feedback", { p_slug: slug, p_rating: rating, p_text: text, p_contact: contact });
+  const backend = await createClient();
+  const { error } = await backend.rpc("submit_feedback", { p_slug: slug, p_rating: rating, p_text: text, p_contact: contact });
   return error ? { error: "مقدرناش نبعت ملاحظتك دلوقتي." } : { ok: true };
 }
 
@@ -167,15 +167,15 @@ export async function submitProof(_: FormState, fd: FormData): Promise<FormState
     d.inbox.push({ id: crypto.randomUUID(), kind: "proof", payload: { payer, amount }, file_path: dataUrl, seen: false, created_at: new Date().toISOString() });
     return { ok: true };
   }
-  const supabase = await createClient();
-  const { data: page } = await supabase.rpc("get_public_page", { p_slug: slug });
+  const backend = await createClient();
+  const { data: page } = await backend.rpc("get_public_page", { p_slug: slug });
   if (!page || page.locked) return { error: "مش متاح دلوقتي." };
   // The merchant id is not public: the upload path is derived server-side from a dedicated lookup.
-  const { data: mid } = await supabase.rpc("proof_folder", { p_slug: slug });
+  const { data: mid } = await backend.rpc("proof_folder", { p_slug: slug });
   if (!mid) return { error: "مش متاح دلوقتي." };
   const path = `${mid}/${crypto.randomUUID()}.${file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1]}`;
-  const up = await supabase.storage.from("proofs").upload(path, file, { contentType: file.type });
+  const up = await backend.storage.from("proofs").upload(path, file, { contentType: file.type });
   if (up.error) return { error: "مقدرناش نرفع الصورة." };
-  const { error } = await supabase.rpc("submit_proof", { p_slug: slug, p_path: path, p_payer: payer, p_amount: amount });
+  const { error } = await backend.rpc("submit_proof", { p_slug: slug, p_path: path, p_payer: payer, p_amount: amount });
   return error ? { error: "مقدرناش نبعت الإثبات دلوقتي." } : { ok: true };
 }

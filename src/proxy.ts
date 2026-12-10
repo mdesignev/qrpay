@@ -1,40 +1,21 @@
-import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-// Refreshes the Supabase session cookie and guards the merchant area.
-export async function proxy(request: NextRequest) {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return NextResponse.next(); // demo mode
-
-  let response = NextResponse.next({ request });
-  const supabase = createServerClient(url, key, {
-    cookies: {
-      getAll() {
-        return request.cookies.getAll();
-      },
-      setAll(cookiesToSet) {
-        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-        response = NextResponse.next({ request });
-        cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
-      },
-    },
-  });
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+// Guards the merchant and admin areas. The cookie is only checked for presence here;
+// pages verify the session against the database before showing anything.
+export function proxy(request: NextRequest) {
+  if (!process.env.DATABASE_URL) return NextResponse.next(); // demo mode
   const path = request.nextUrl.pathname;
-  if (!user && (path.startsWith("/dashboard") || path.startsWith("/onboarding"))) {
+  const signedIn = request.cookies.has("qrpay_session");
+  if (!signedIn && (path.startsWith("/dashboard") || path.startsWith("/onboarding") || path.startsWith("/admin"))) {
     const to = request.nextUrl.clone();
     to.pathname = "/login";
+    to.search = "";
     to.searchParams.set("next", path);
     return NextResponse.redirect(to);
   }
-  return response;
+  return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/onboarding", "/login"],
+  matcher: ["/dashboard/:path*", "/onboarding", "/admin/:path*"],
 };

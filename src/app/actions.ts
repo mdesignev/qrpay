@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { AUTH_CHANNEL, IS_DEMO } from "@/lib/env";
+import { IS_DEMO } from "@/lib/env";
 import { demo, demoApplyReview } from "@/lib/demo-store";
 import type { AddonKey } from "@/lib/addons";
 import {
@@ -13,10 +13,11 @@ import {
   getSession,
   logEvent,
 } from "@/lib/data";
-import { METHOD_KINDS, normalizeDigits, toAsciiDigits, validateHandle, validateInstapayLink, type MethodKind } from "@/lib/methods";
+import { METHOD_KINDS, toAsciiDigits, validateHandle, validateInstapayLink, type MethodKind } from "@/lib/methods";
 import { isPlanId } from "@/lib/plans";
 import { normalizeSlug, validateSlug } from "@/lib/slug";
-import { createClient } from "@/lib/supabase/server";
+import { sendSignInCode, signOut as endSession, verifySignInCode } from "@/lib/auth";
+import { createClient } from "@/lib/server-db";
 import type { EventName } from "@/lib/types";
 
 export type FormState = { error?: string; ok?: boolean; step?: "code"; target?: string } | undefined;
@@ -31,41 +32,27 @@ function safeNext(raw: string) {
 
 export async function sendCode(_: FormState, fd: FormData): Promise<FormState> {
   if (IS_DEMO) redirect("/dashboard");
-  const raw = str(fd, "target");
-  const supabase = await createClient();
-  if (AUTH_CHANNEL === "phone") {
-    const local = normalizeDigits(raw);
-    if (!/^01[0125]\d{8}$/.test(local)) return { error: "اكتب رقم موبايل مصري صحيح (11 رقم)." };
-    const phone = "+2" + local;
-    const { error } = await supabase.auth.signInWithOtp({ phone });
-    if (error) return { error: "مقدرناش نبعت الكود دلوقتي. جرّب تاني بعد دقيقة." };
-    return { step: "code", target: phone };
-  }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) return { error: "اكتب إيميل صحيح." };
-  const { error } = await supabase.auth.signInWithOtp({ email: raw, options: { shouldCreateUser: true } });
+  const email = str(fd, "target").toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 120) return { error: "اكتب إيميل صحيح." };
+  const { error } = await sendSignInCode(email);
+  if (error === "RATE_LIMIT") return { error: "طلبت كود كتير في الساعة دي. استنى شوية وجرّب تاني." };
   if (error) return { error: "مقدرناش نبعت الكود دلوقتي. جرّب تاني بعد دقيقة." };
-  return { step: "code", target: raw };
+  return { step: "code", target: email };
 }
 
 export async function verifyCode(_: FormState, fd: FormData): Promise<FormState> {
   if (IS_DEMO) redirect("/dashboard");
-  const target = str(fd, "target");
+  const target = str(fd, "target").toLowerCase();
   const token = toAsciiDigits(str(fd, "code")).replace(/\s/g, "");
   const next = safeNext(str(fd, "next"));
-  const supabase = await createClient();
-  const { error } =
-    AUTH_CHANNEL === "phone"
-      ? await supabase.auth.verifyOtp({ phone: target, token, type: "sms" })
-      : await supabase.auth.verifyOtp({ email: target, token, type: "email" });
+  if (!/^\d{6}$/.test(token)) return { step: "code", target, error: "الكود 6 أرقام." };
+  const { error } = await verifySignInCode(target, token);
   if (error) return { step: "code", target, error: "الكود غلط أو انتهت صلاحيته." };
   redirect(next);
 }
 
 export async function signOut() {
-  if (!IS_DEMO) {
-    const supabase = await createClient();
-    await supabase.auth.signOut();
-  }
+  if (!IS_DEMO) await endSession();
   redirect("/");
 }
 
@@ -93,8 +80,8 @@ export async function createMerchant(_: FormState, fd: FormData): Promise<FormSt
   }
   const session = await getSession();
   if (!session) redirect("/login");
-  const supabase = await createClient();
-  const { error } = await supabase.from("merchants").insert({ id: session.userId, ...parsed.value });
+  const backend = await createClient();
+  const { error } = await backend.from("merchants").insert({ id: session.userId, ...parsed.value });
   if (error) {
     if (error.code === "23505") return { error: "الرابط ده مستخدم، اختار رابط تاني." };
     return { error: "حصلت مشكلة في الحفظ. جرّب تاني." };
@@ -113,8 +100,8 @@ export async function updateMerchant(_: FormState, fd: FormData): Promise<FormSt
   } else {
     const session = await getSession();
     if (!session?.merchant) redirect("/onboarding");
-    const supabase = await createClient();
-    const { error } = await supabase.from("merchants").update(patch).eq("id", session.userId);
+    const backend = await createClient();
+    const { error } = await backend.from("merchants").update(patch).eq("id", session.userId);
     if (error) {
       if (error.code === "23505") return { error: "الرابط ده مستخدم، اختار رابط تاني." };
       return { error: "حصلت مشكلة في الحفظ. جرّب تاني." };
@@ -133,8 +120,8 @@ export async function saveQrStyle(input: { brand_color: string; cta_text: string
   }
   const session = await getSession();
   if (!session?.merchant) return { error: "سجّل دخول الأول." };
-  const supabase = await createClient();
-  const { error } = await supabase.from("merchants").update({ brand_color, cta_text }).eq("id", session.userId);
+  const backend = await createClient();
+  const { error } = await backend.from("merchants").update({ brand_color, cta_text }).eq("id", session.userId);
   if (error) return { error: "حصلت مشكلة في الحفظ." };
   revalidatePath("/", "layout");
   return { ok: true };
@@ -145,16 +132,16 @@ export async function uploadLogo(_: FormState, fd: FormData): Promise<FormState>
   if (!(file instanceof File) || file.size === 0) return { error: "اختار صورة." };
   if (file.size > 1_000_000) return { error: "الصورة لازم تكون أقل من 1 ميجا." };
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) return { error: "استخدم PNG أو JPG أو WEBP." };
-  if (IS_DEMO) return { error: "رفع الشعار بيشتغل بعد ربط Supabase." };
+  if (IS_DEMO) return { error: "رفع الشعار بيشتغل بعد ربط قاعدة البيانات." };
   const session = await getSession();
   if (!session?.merchant) return { error: "سجّل دخول الأول." };
-  const supabase = await createClient();
+  const backend = await createClient();
   const ext = file.type.split("/")[1];
   const path = `${session.userId}/logo-${Date.now()}.${ext}`;
-  const up = await supabase.storage.from("logos").upload(path, file, { upsert: true, contentType: file.type });
+  const up = await backend.storage.from("logos").upload(path, file, { upsert: true, contentType: file.type });
   if (up.error) return { error: "مقدرناش نرفع الصورة." };
-  const { data } = supabase.storage.from("logos").getPublicUrl(path);
-  await supabase.from("merchants").update({ logo_url: data.publicUrl }).eq("id", session.userId);
+  const { data } = backend.storage.from("logos").getPublicUrl(path);
+  await backend.from("merchants").update({ logo_url: data.publicUrl }).eq("id", session.userId);
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -184,17 +171,15 @@ export async function addMethod(_: FormState, fd: FormData): Promise<FormState> 
   } else {
     const session = await getSession();
     if (!session?.merchant) redirect("/onboarding");
-    const supabase = await createClient();
-    const { count } = await supabase
-      .from("payment_methods")
-      .select("id", { count: "exact", head: true })
-      .eq("merchant_id", session.userId);
-    const { error } = await supabase.from("payment_methods").insert({
+    const backend = await createClient();
+    const { data: existing } = await backend.from("payment_methods").select("id").eq("merchant_id", session.userId);
+    const count = existing?.length ?? 0;
+    const { error } = await backend.from("payment_methods").insert({
       merchant_id: session.userId,
       kind,
       handle: handle.value,
       link: link.value,
-      position: count ?? 0,
+      position: count,
     });
     if (error) return { error: error.message.includes("METHOD_LIMIT_REACHED") ? "LIMIT" : "حصلت مشكلة في الحفظ." };
   }
@@ -207,8 +192,8 @@ export async function deleteMethod(id: string) {
     const d = demo();
     d.methods = d.methods.filter((m) => m.id !== id);
   } else {
-    const supabase = await createClient();
-    await supabase.from("payment_methods").delete().eq("id", id);
+    const backend = await createClient();
+    await backend.from("payment_methods").delete().eq("id", id);
   }
   revalidatePath("/", "layout");
 }
@@ -218,8 +203,8 @@ export async function toggleMethod(id: string, active: boolean) {
     const m = demo().methods.find((x) => x.id === id);
     if (m) m.is_active = active;
   } else {
-    const supabase = await createClient();
-    await supabase.from("payment_methods").update({ is_active: active }).eq("id", id);
+    const backend = await createClient();
+    await backend.from("payment_methods").update({ is_active: active }).eq("id", id);
   }
   revalidatePath("/", "layout");
 }
@@ -241,8 +226,8 @@ export async function checkSlug(raw: string): Promise<{ slug: string; ok: boolea
   const err = validateSlug(slug);
   if (err) return { slug, ok: false, error: err };
   if (IS_DEMO) return { slug, ok: true };
-  const supabase = await createClient();
-  const { data } = await supabase.rpc("is_slug_available", { p_slug: slug });
+  const backend = await createClient();
+  const { data } = await backend.rpc("is_slug_available", { p_slug: slug });
   return data === false ? { slug, ok: false, error: "الرابط ده مستخدم، جرّب تاني." } : { slug, ok: true };
 }
 
@@ -282,14 +267,14 @@ export async function completeOnboarding(input: OnboardingInput): Promise<FormSt
 
   const session = await getSession();
   if (!session) redirect("/login?next=/onboarding");
-  const supabase = await createClient();
-  const { error } = await supabase.from("merchants").insert({ id: session.userId, ...parsed.value });
+  const backend = await createClient();
+  const { error } = await backend.from("merchants").insert({ id: session.userId, ...parsed.value });
   if (error) {
     if (error.code === "23505") return { error: "الرابط ده مستخدم، اختار رابط تاني." };
     return { error: "حصلت مشكلة في الحفظ. جرّب تاني." };
   }
   if (methods.length) {
-    await supabase.from("payment_methods").insert(
+    await backend.from("payment_methods").insert(
       methods.map((m, i) => ({ merchant_id: session.userId, kind: m.kind, handle: m.handle, position: i })),
     );
   }
@@ -339,9 +324,9 @@ export async function requestPayment(_: FormState, fd: FormData): Promise<FormSt
 
   const session = await getSession();
   if (!session?.merchant) redirect("/onboarding");
-  const supabase = await createClient();
+  const backend = await createClient();
   // amount is overwritten by the fill_request_amount trigger; 0 only satisfies the column.
-  const { error } = await supabase
+  const { error } = await backend
     .from("payment_requests")
     .insert({ merchant_id: session.userId, plan, cycle, method, reference, amount: 0 });
   if (error) {
@@ -411,8 +396,8 @@ export async function requestAddon(_: FormState, fd: FormData): Promise<FormStat
       reviewed_at: null,
     });
   } else {
-    const supabase = await createClient();
-    const { error } = await supabase
+    const backend = await createClient();
+    const { error } = await backend
       .from("payment_requests")
       .insert({ merchant_id: session.userId, kind: "addon", addon_key: key, method, reference, amount: 0 });
     if (error) {

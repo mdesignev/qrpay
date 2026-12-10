@@ -2,7 +2,8 @@ import "server-only";
 import { connection } from "next/server";
 import { IS_DEMO } from "./env";
 import { demo } from "./demo-store";
-import { createClient } from "./supabase/server";
+import { asUser } from "./db";
+import { createClient } from "./server-db";
 import { ADDONS, isAddonActive, type Addon, type AddonKey, type MerchantAddon } from "./addons";
 import { billingOf, envBillingDest, type BillingDest } from "./billing";
 import { ADDON_PRICE_YEARLY } from "./plans";
@@ -19,19 +20,17 @@ export async function getSession(): Promise<Session | null> {
     const d = demo();
     return { userId: d.merchant.id, email: "demo@qrpay.local", phone: null, merchant: d.merchant };
   }
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const backend = await createClient();
+  const user = backend.user;
   if (!user) return null;
-  const { data } = await supabase.from("merchants").select("*").eq("id", user.id).maybeSingle();
-  return { userId: user.id, email: user.email ?? null, phone: user.phone ?? null, merchant: (data as Merchant) ?? null };
+  const { data } = await backend.from("merchants").select("*").eq("id", user.id).maybeSingle();
+  return { userId: user.id, email: user.email, phone: null, merchant: (data as Merchant) ?? null };
 }
 
 export async function getMethods(merchantId: string): Promise<PaymentMethod[]> {
   if (IS_DEMO) return [...demo().methods].sort((a, b) => a.position - b.position);
-  const supabase = await createClient();
-  const { data, error } = await supabase
+  const backend = await createClient();
+  const { data, error } = await backend
     .from("payment_methods")
     .select("*")
     .eq("merchant_id", merchantId)
@@ -60,8 +59,8 @@ export async function getStats(): Promise<Stats> {
       byMethod: [...counts.entries()].map(([kind, count]) => ({ kind, count })).sort((a, b) => b.count - a.count),
     };
   }
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("merchant_stats", { p_days: 7 });
+  const backend = await createClient();
+  const { data, error } = await backend.rpc("merchant_stats", { p_days: 7 });
   if (error) throw error;
   const d = data as { views: number; daily: { day: string; views: number }[]; byMethod: { kind: MethodKind; count: number }[] };
   return { views7d: d.views, daily: d.daily ?? [], byMethod: d.byMethod ?? [] };
@@ -85,16 +84,16 @@ export async function getPublicPage(slug: string): Promise<PublicPage | LockedPa
       addons,
     };
   }
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("get_public_page", { p_slug: slug });
+  const backend = await createClient();
+  const { data, error } = await backend.rpc("get_public_page", { p_slug: slug });
   if (error || !data) return null;
   return data as PublicPage | LockedPage;
 }
 
 export async function getPaymentRequests(merchantId: string): Promise<PaymentRequest[]> {
   if (IS_DEMO) return [...demo().requests].sort((a, b) => b.created_at.localeCompare(a.created_at));
-  const supabase = await createClient();
-  const { data, error } = await supabase
+  const backend = await createClient();
+  const { data, error } = await backend
     .from("payment_requests")
     .select("*")
     .eq("merchant_id", merchantId)
@@ -109,8 +108,8 @@ export async function logEvent(slug: string, event: EventName, kind: MethodKind 
     if (slug === demo().merchant.slug && billingOf(demo().merchant).live) demo().events.push({ event, kind, at: Date.now() });
     return;
   }
-  const supabase = await createClient();
-  await supabase.rpc("log_page_event", { p_slug: slug, p_event: event, p_kind: kind });
+  const backend = await createClient();
+  await backend.rpc("log_page_event", { p_slug: slug, p_event: event, p_kind: kind });
 }
 
 // ───────────────────────── plans & settings (editable in /admin) ─────────────────────────
@@ -127,14 +126,14 @@ type PlanRow = {
 
 export async function getPlans(): Promise<Plans> {
   if (IS_DEMO) return demo().plans;
-  const supabase = await createClient();
+  const backend = await createClient();
   const [plans, prices] = await Promise.all([
-    supabase.from("plans").select("*"),
-    supabase.from("plan_prices").select("plan, cycle, amount"),
+    backend.from("plans").select("*"),
+    backend.from("plan_prices").select("plan, cycle, amount"),
   ]);
   if (plans.error || prices.error || !plans.data?.length) return PLANS;
   const price = (id: PlanId, cycle: string, fallback: number) =>
-    prices.data.find((r) => r.plan === id && r.cycle === cycle)?.amount ?? fallback;
+    prices.data.find((r: { plan: string; cycle: string; amount: number }) => r.plan === id && r.cycle === cycle)?.amount ?? fallback;
   const out = structuredClone(PLANS);
   for (const r of plans.data as PlanRow[]) {
     out[r.id] = {
@@ -164,9 +163,9 @@ export async function getBillingDest(): Promise<BillingDest> {
       fawry: st.fawry ?? env.fawry,
     };
   }
-  const supabase = await createClient();
-  const { data } = await supabase.from("app_settings").select("key, value");
-  const get = (k: string) => data?.find((r) => r.key === k)?.value;
+  const backend = await createClient();
+  const { data } = await backend.from("app_settings").select("key, value");
+  const get = (k: string) => data?.find((r: { key: string; value: string }) => r.key === k)?.value;
   return {
     instapay: pick(get("billing_instapay"), env.instapay),
     wallet: pick(get("billing_wallet"), env.wallet),
@@ -180,8 +179,8 @@ export async function getBillingDest(): Promise<BillingDest> {
 /** In demo mode the demo user is staff, so /admin can be tried. */
 export async function isStaff(): Promise<boolean> {
   if (IS_DEMO) return true;
-  const supabase = await createClient();
-  const { data } = await supabase.rpc("is_staff");
+  const backend = await createClient();
+  const { data } = await backend.rpc("is_staff");
   return data === true;
 }
 
@@ -195,22 +194,21 @@ export async function adminRequests(status: "pending" | "all"): Promise<AdminReq
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .map((r) => ({ ...r, merchant: { business_name: d.merchant.business_name, slug: d.merchant.slug, paid_until: d.merchant.paid_until } }));
   }
-  const supabase = await createClient();
-  let q = supabase
-    .from("payment_requests")
-    .select("*, merchant:merchants(business_name, slug, paid_until)")
-    .order("created_at", { ascending: status === "pending" })
-    .limit(100);
-  if (status === "pending") q = q.eq("status", "pending");
-  const { data, error } = await q;
-  if (error) throw error;
-  return (data ?? []) as AdminRequest[];
+  const { user } = await createClient();
+  // Runs as the signed-in staff member, so the "staff: read" policies decide what is visible.
+  const rows = await asUser(user?.id ?? null, (tx) => tx`
+    select r.*, json_build_object('business_name', m.business_name, 'slug', m.slug, 'paid_until', m.paid_until) as merchant
+    from public.payment_requests r left join public.merchants m on m.id = r.merchant_id
+    where ${status === "pending" ? tx`r.status = 'pending'` : tx`true`}
+    order by r.created_at ${status === "pending" ? tx`asc` : tx`desc`}
+    limit 100`);
+  return Array.from(rows) as unknown as AdminRequest[];
 }
 
 export async function adminMerchants(): Promise<Merchant[]> {
   if (IS_DEMO) return [demo().merchant];
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("merchants").select("*").order("created_at", { ascending: false }).limit(500);
+  const backend = await createClient();
+  const { data, error } = await backend.from("merchants").select("*").order("created_at", { ascending: false }).limit(500);
   if (error) throw error;
   return (data ?? []) as Merchant[];
 }
@@ -219,16 +217,16 @@ export async function adminMerchants(): Promise<Merchant[]> {
 
 export async function getAddonCatalog(): Promise<Addon[]> {
   if (IS_DEMO) return demo().catalog;
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("addons").select("key, name, description, available").order("sort");
+  const backend = await createClient();
+  const { data, error } = await backend.from("addons").select("key, name, description, available").order("sort");
   if (error || !data?.length) return ADDONS;
   return data as Addon[];
 }
 
 export async function getMerchantAddons(merchantId: string): Promise<MerchantAddon[]> {
   if (IS_DEMO) return demo().addons;
-  const supabase = await createClient();
-  const { data, error } = await supabase
+  const backend = await createClient();
+  const { data, error } = await backend
     .from("merchant_addons")
     .select("addon_key, active_until, settings")
     .eq("merchant_id", merchantId);
@@ -242,8 +240,8 @@ export async function getMerchantAddon(merchantId: string, key: AddonKey) {
 
 export async function getAddonPrice(): Promise<number> {
   if (IS_DEMO) return demo().settings.addonPrice ?? ADDON_PRICE_YEARLY;
-  const supabase = await createClient();
-  const { data } = await supabase.from("app_settings").select("value").eq("key", "addon_price").maybeSingle();
+  const backend = await createClient();
+  const { data } = await backend.from("app_settings").select("value").eq("key", "addon_price").maybeSingle();
   const n = Number(data?.value);
   return Number.isInteger(n) && n > 0 ? n : ADDON_PRICE_YEARLY;
 }
@@ -252,8 +250,8 @@ export async function getAddonPrice(): Promise<number> {
 
 export async function getInbox(merchantId: string): Promise<InboxItem[]> {
   if (IS_DEMO) return [...demo().inbox].sort((a, b) => b.created_at.localeCompare(a.created_at));
-  const supabase = await createClient();
-  const { data, error } = await supabase
+  const backend = await createClient();
+  const { data, error } = await backend
     .from("addon_inbox")
     .select("*")
     .eq("merchant_id", merchantId)
@@ -264,7 +262,7 @@ export async function getInbox(merchantId: string): Promise<InboxItem[]> {
   // Proof screenshots live in a private bucket: hand the merchant short-lived links.
   const paths = items.filter((i) => i.file_path).map((i) => i.file_path!);
   if (paths.length) {
-    const { data: signed } = await supabase.storage.from("proofs").createSignedUrls(paths, 3600);
+    const { data: signed } = await backend.storage.from("proofs").createSignedUrls(paths, 3600);
     const byPath = new Map((signed ?? []).map((x) => [x.path, x.signedUrl]));
     for (const i of items) if (i.file_path) i.file_path = byPath.get(i.file_path) ?? null;
   }
@@ -273,15 +271,15 @@ export async function getInbox(merchantId: string): Promise<InboxItem[]> {
 
 export async function getInvoices(merchantId: string): Promise<Invoice[]> {
   if (IS_DEMO) return [...demo().invoices].sort((a, b) => b.created_at.localeCompare(a.created_at));
-  const supabase = await createClient();
-  const { data, error } = await supabase
+  const backend = await createClient();
+  const { data, error } = await backend
     .from("invoices")
     .select("id, amount, ref, note, paid, created_at")
     .eq("merchant_id", merchantId)
     .order("created_at", { ascending: false })
     .limit(100);
   if (error) throw error;
-  return (data ?? []).map((r) => ({ ...r, amount: Number(r.amount) })) as Invoice[];
+  return (data ?? []).map((r: Invoice) => ({ ...r, amount: Number(r.amount) })) as Invoice[];
 }
 
 /** Public invoice for /[slug]/i/[id]; null unless the invoice add-on is live. */
@@ -295,7 +293,7 @@ export async function getPublicInvoice(slug: string, id: string): Promise<Invoic
       isAddonActive(d.addons.find((a) => a.addon_key === "invoice"));
     return live ? (d.invoices.find((i) => i.id === id) ?? null) : null;
   }
-  const supabase = await createClient();
-  const { data } = await supabase.rpc("get_invoice", { p_slug: slug, p_id: id });
+  const backend = await createClient();
+  const { data } = await backend.rpc("get_invoice", { p_slug: slug, p_id: id });
   return data ? ({ ...(data as Invoice), amount: Number((data as Invoice).amount) } as Invoice) : null;
 }

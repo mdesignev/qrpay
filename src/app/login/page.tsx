@@ -16,7 +16,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           <Logo />
           <h1 className="mt-6 font-display text-4xl leading-tight">ادخل أو سجّل حساب جديد</h1>
           <p className="mt-1.5 text-ink-2">
-            {AUTH_CHANNEL === "phone" ? "هنبعتلك كود على موبايلك." : "هنبعتلك كود على إيميلك."} مفيش باسورد.
+            هنبعتلك كود على إيميلك. مفيش باسورد.
           </p>
           <LoginForm channel={AUTH_CHANNEL} next={next} demo={IS_DEMO} />
         </div>
