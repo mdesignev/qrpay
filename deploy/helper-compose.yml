@@ -1,0 +1,21 @@
+# One-shot deploy helper for Hostinger Docker Manager (project name: qrpay-deploy).
+# "Restart" it in Docker Manager to redeploy the latest main.
+services:
+  deploy:
+    image: docker:27-cli
+    restart: "no"
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        set -eu
+        apk add --no-cache git >/dev/null
+        mkdir -p /opt/stacks/qrpay
+        if [ -d /opt/stacks/qrpay/src/.git ]; then
+          git -C /opt/stacks/qrpay/src fetch -q --depth 1 origin main && git -C /opt/stacks/qrpay/src reset -q --hard origin/main
+        else
+          git clone -q --depth 1 https://github.com/mdesignev/qrpay.git /opt/stacks/qrpay/src
+        fi
+        sh /opt/stacks/qrpay/src/deploy/deploy.sh
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /opt/stacks:/opt/stacks

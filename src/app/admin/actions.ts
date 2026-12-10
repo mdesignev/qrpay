@@ -7,7 +7,7 @@ import { demo, demoApplyReview } from "@/lib/demo-store";
 import { IS_DEMO } from "@/lib/env";
 import { normalizeDigits, toAsciiDigits } from "@/lib/methods";
 import { isPlanId } from "@/lib/plans";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/server-db";
 import type { FormState } from "@/app/actions";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -25,8 +25,8 @@ export async function reviewPayment(fd: FormData) {
   if (IS_DEMO) {
     demoApplyReview(id, approve, note);
   } else {
-    const supabase = await createClient();
-    const { error } = await supabase.rpc("staff_review_payment", { p_id: id, p_approve: approve, p_note: note });
+    const backend = await createClient();
+    const { error } = await backend.rpc("staff_review_payment", { p_id: id, p_approve: approve, p_note: note });
     if (error) throw new Error("REVIEW_FAILED");
   }
   revalidatePath("/", "layout");
@@ -39,8 +39,8 @@ export async function setVerified(fd: FormData) {
   if (IS_DEMO) {
     if (demo().merchant.id === id) demo().merchant.verified = verified;
   } else {
-    const supabase = await createClient();
-    const { error } = await supabase.rpc("staff_set_verified", { p_merchant: id, p_verified: verified });
+    const backend = await createClient();
+    const { error } = await backend.rpc("staff_set_verified", { p_merchant: id, p_verified: verified });
     if (error) throw new Error("VERIFY_FAILED");
   }
   revalidatePath("/", "layout");
@@ -84,8 +84,8 @@ export async function updatePlan(_: FormState, fd: FormData): Promise<FormState>
       annual,
     });
   } else {
-    const supabase = await createClient();
-    const { error } = await supabase.rpc("staff_update_plan", {
+    const backend = await createClient();
+    const { error } = await backend.rpc("staff_update_plan", {
       p_id: id,
       p_name: name,
       p_tagline: tagline,
@@ -115,7 +115,7 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
   if (IS_DEMO) {
     demo().settings = { instapay, wallet, holder, fawry, addonPrice };
   } else {
-    const supabase = await createClient();
+    const backend = await createClient();
     for (const [key, value] of [
       ["billing_instapay", instapay],
       ["billing_wallet", wallet],
@@ -123,7 +123,7 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
       ["fawry_enabled", fawry ? "1" : ""],
       ["addon_price", String(addonPrice)],
     ]) {
-      const { error } = await supabase.rpc("staff_set_setting", { p_key: key, p_value: value });
+      const { error } = await backend.rpc("staff_set_setting", { p_key: key, p_value: value });
       if (error) return { error: "مقدرناش نحفظ. جرّب تاني." };
     }
   }

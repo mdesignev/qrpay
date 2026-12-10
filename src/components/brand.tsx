@@ -49,8 +49,8 @@ export function DemoBanner() {
   if (!IS_DEMO) return null;
   return (
     <div role="note" className="no-print bg-warn-bg border-b border-warn-line px-4 py-2 text-center text-sm text-warn-ink">
-      وضع العرض التجريبي: البيانات وهمية ومش بتتحفظ. اربط Supabase من ملف <span className="ltr">.env.local</span> عشان
-      تشتغل بجد.
+      وضع العرض التجريبي: البيانات وهمية ومش بتتحفظ. حط <span className="ltr">DATABASE_URL</span> في{" "}
+      <span className="ltr">.env.local</span> عشان تشتغل بجد.
     </div>
   );
 }

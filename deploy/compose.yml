@@ -1,0 +1,74 @@
+# QRPAY stack on the VPS: its own PostgreSQL and the web app, behind the shared Caddy (core_network).
+# Secrets come from /opt/stacks/qrpay/.env (never committed). See deploy/README.md.
+name: qrpay
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: qrpay
+      POSTGRES_USER: qrpay_owner
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?set in .env}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qrpay_owner -d qrpay"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [internal]
+
+  web:
+    image: qrpay-web:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ADMIN_DATABASE_URL: postgres://qrpay_owner:${DB_OWNER_PASSWORD}@db:5432/qrpay
+      APP_DB_USER: qrpay_app
+      APP_DB_PASSWORD: ${DB_APP_PASSWORD:?set in .env}
+      DATABASE_URL: postgres://qrpay_app:${DB_APP_PASSWORD}@db:5432/qrpay
+      SESSION_SECRET: ${SESSION_SECRET:?set in .env}
+      NEXT_PUBLIC_SITE_URL: https://qrpay.mohameddesign.com
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      BILLING_INSTAPAY: ${BILLING_INSTAPAY:-}
+      BILLING_WALLET: ${BILLING_WALLET:-}
+      BILLING_HOLDER: ${BILLING_HOLDER:-}
+    volumes:
+      - uploads:/data/uploads
+    networks: [internal, core]
+
+  # Daily dump kept 14 days in the backups volume; copy it off the server (see README).
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on: [db]
+    environment:
+      PGPASSWORD: ${DB_OWNER_PASSWORD}
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        while true; do
+          pg_dump -h db -U qrpay_owner -d qrpay -Fc -f /backups/qrpay-$$(date +%F).dump && echo "backup ok $$(date)"
+          find /backups -name 'qrpay-*.dump' -mtime +14 -delete
+          sleep 86400
+        done
+    volumes:
+      - backups:/backups
+    networks: [internal]
+
+networks:
+  internal: {}
+  core:
+    external: true
+    name: core_network
+
+volumes:
+  db_data:
+  uploads:
+  backups:

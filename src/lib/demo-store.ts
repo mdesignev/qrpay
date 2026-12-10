@@ -5,7 +5,7 @@ import { PLANS, type Plans } from "./plans";
 import type { EventName, InboxItem, Invoice, Merchant, PaymentMethod, PaymentRequest } from "./types";
 import type { MethodKind } from "./methods";
 
-// In-memory store used only in demo mode (no Supabase keys). Resets on server restart.
+// In-memory store used only in demo mode (no DATABASE_URL). Resets on server restart.
 type Store = {
   merchant: Merchant;
   methods: PaymentMethod[];

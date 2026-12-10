@@ -12,32 +12,39 @@ Branded payment pages and QR codes for Egyptian businesses. One QR lists the mer
 
 - [Whitepaper — English](docs/whitepaper.en.md) · [الورقة البيضاء — عربي](docs/whitepaper.ar.md)
 - [Wireframes, sitemap and user journeys](docs/wireframes.md)
-- [Database schema](supabase/migrations/20261205000000_init.sql)
+- [Database schema](db/migrations/)
 
 ## Stack
 
-Next.js 16 (App Router, Server Actions) · React 19 · Tailwind CSS 4 · Supabase (Postgres, Auth, Storage) · `qrcode`. Arabic-first, RTL, installable PWA.
+Next.js 16 (App Router, Server Actions) · React 19 · Tailwind CSS 4 · PostgreSQL 16 (self-hosted, `postgres` driver) · email sign-in codes over SMTP · files on disk · `qrcode` · GSAP. Arabic-first, RTL, installable PWA. Everything runs on our own VPS.
 
 ## Run it
 
 ```bash
 npm install
-cp .env.example .env.local   # leave Supabase empty for demo mode
+cp .env.example .env.local   # leave DATABASE_URL empty for demo mode
 npm run dev                  # http://localhost:3000
 ```
 
-**Demo mode** (no Supabase keys) uses in-memory sample data:
+**Demo mode** (no `DATABASE_URL`) uses in-memory sample data:
 
 - `/demo` — customer payment page
 - `/onboarding` — the 5-step merchant journey
 - `/dashboard` — merchant area, no login needed
 
-## Connect Supabase
+## Run with a database
 
-1. Create a Supabase project.
-2. Run the migration: `supabase db push`, or paste `supabase/migrations/20261205000000_init.sql` into the SQL editor.
-3. Auth → enable **Email OTP**. For phone login, configure an SMS provider and set `NEXT_PUBLIC_AUTH_CHANNEL=phone`.
-4. Put the project URL and anon key in `.env.local`, and set `NEXT_PUBLIC_SITE_URL` to your production domain **before printing any QR**.
+1. Create a PostgreSQL 16 database.
+2. Apply the migrations and create the app's login role:
+   `ADMIN_DATABASE_URL=postgres://owner:…@host/qrpay APP_DB_PASSWORD=… node scripts/migrate.mjs`
+3. In `.env.local` set `DATABASE_URL=postgres://qrpay_app:…@host/qrpay` and `SESSION_SECRET`. Without `SMTP_HOST`, sign-in codes are printed to the server log.
+4. First admin: `insert into public.staff (user_id) select id from auth.users where email = 'you@example.com';`
+
+The app logs in as `qrpay_app`, a member of `anon` and `authenticated`, and switches role per request (`src/lib/db.ts`), so the row-level-security policies in the migrations apply unchanged.
+
+## Deploy (VPS)
+
+`deploy/` holds the Dockerfile, the stack (`compose.yml`: PostgreSQL, web, daily backup) and `deploy.sh`, which builds on the server, starts the stack and routes `qrpay.mohameddesign.com` through the shared Caddy. Secrets live only in `/opt/stacks/qrpay/.env` on the server. Redeploy by restarting the `qrpay-deploy` project (`deploy/helper-compose.yml`) in Hostinger Docker Manager.
 
 ## Structure
 
@@ -52,17 +59,20 @@ src/app/
   actions.ts               all server actions
 src/lib/
   methods.ts               wallet catalogue, validation, auto-detection
-  data.ts                  data layer (Supabase or demo store)
+  data.ts                  data layer (PostgreSQL or demo store)
+  db.ts auth.ts files.ts   database roles, email sign-in + sessions, file storage
   slug.ts                  link rules + Arabic → Latin suggestion
 src/components/            brand, tiles/icons, QR card, smart wallet field
-supabase/migrations/       schema, RLS, plan-limit trigger, public RPCs
+db/migrations/             schema, RLS, triggers, public functions
+scripts/migrate.mjs        applies migrations, creates the app role
+deploy/                    Dockerfile, compose stack, deploy script
 docs/                      whitepaper (AR/EN), wireframes, screenshots
 ```
 
 ## Security model
 
 - Row-level security on every table. Anonymous users can only call `get_public_page` and `log_page_event`.
-- The free-plan limit (2 wallets) is enforced by a database trigger.
+- Wallet limits per plan are enforced by a database trigger.
 - Merchants can't change their own `plan` or `verified` flag (trigger).
 - InstaPay payment links are only accepted from `ipn.eg` / `instapay.eg`, checked in both the app and the database.
 
