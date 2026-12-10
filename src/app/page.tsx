@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { connection } from "next/server";
 import { MethodBadge, btn } from "@/components/brand";
 import { HeroMotion } from "@/components/hero-motion";
 import { QrImage } from "@/components/qr-card";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { inkOn } from "@/lib/color";
-import { siteUrl } from "@/lib/env";
+import { IS_DEMO, siteUrl } from "@/lib/env";
 import { payUrl } from "@/lib/qr";
 
 /** A pay page in miniature, decorative only: the real one lives at /demo. */
@@ -44,7 +45,11 @@ const colors = [
   { color: "#151515", name: "بيكري 9", initial: "ب" },
 ];
 
-export default function Home() {
+export default async function Home() {
+  // Read at request time so SHOWCASE_SLUG can be set on the server without a rebuild.
+  await connection();
+  /** A real pay page to show visitors: /demo in demo mode, or SHOWCASE_SLUG once a showcase merchant exists. */
+  const showcase = IS_DEMO ? "demo" : (process.env.SHOWCASE_SLUG ?? "");
   return (
     <>
       <SiteHeader tone="cobalt" />
@@ -67,12 +72,14 @@ export default function Home() {
                 <Link href="/login" className={`${btn.sun} min-h-14 px-8 text-lg`}>
                   ابدأ صفحتك
                 </Link>
+                {showcase && (
                 <Link
-                  href="/demo"
+                  href={`/${showcase}`}
                   className="inline-flex min-h-14 items-center justify-center rounded-full border-2 border-white px-8 text-lg font-bold hover:bg-white hover:text-night"
                 >
                   شوف صفحة حقيقية
                 </Link>
+                )}
               </div>
             </div>
 
@@ -89,7 +96,7 @@ export default function Home() {
               >
                 <span className="font-display text-2xl">امسح وادفع</span>
                 <div className="rounded-2xl bg-white p-2">
-                  <QrImage text={payUrl(siteUrl(), "demo")} logo={{ src: null, initial: "ح" }} className="h-28 w-28 text-2xl" />
+                  <QrImage text={payUrl(siteUrl(), showcase || "demo")} logo={{ src: null, initial: "ح" }} className="h-28 w-28 text-2xl" />
                 </div>
               </div>
             </div>

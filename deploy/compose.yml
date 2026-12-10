@@ -39,6 +39,8 @@ services:
       BILLING_INSTAPAY: ${BILLING_INSTAPAY:-}
       BILLING_WALLET: ${BILLING_WALLET:-}
       BILLING_HOLDER: ${BILLING_HOLDER:-}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      SHOWCASE_SLUG: ${SHOWCASE_SLUG:-}
     volumes:
       - uploads:/data/uploads
     networks: [internal, core]
@@ -47,12 +49,15 @@ services:
   backup:
     image: postgres:16-alpine
     restart: unless-stopped
-    depends_on: [db]
+    depends_on:
+      db:
+        condition: service_healthy
     environment:
       PGPASSWORD: ${DB_OWNER_PASSWORD}
     entrypoint: ["sh", "-c"]
     command:
       - |
+        until pg_isready -h db -U qrpay_owner -d qrpay -q; do sleep 5; done
         while true; do
           pg_dump -h db -U qrpay_owner -d qrpay -Fc -f /backups/qrpay-$$(date +%F).dump && echo "backup ok $$(date)"
           find /backups -name 'qrpay-*.dump' -mtime +14 -delete
