@@ -2,16 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CONFIGURABLE, isAddonActive, type AddonKey } from "@/lib/addons";
 import { formatDate } from "@/lib/billing";
-import {
-  getAddonCatalog,
-  getAddonPrice,
-  getBillingDest,
-  getInbox,
-  getMerchantAddons,
-  getPaymentRequests,
-  getPlans,
-  getSession,
-} from "@/lib/data";
+import { getAddonCatalog, getAddonPrice, getBillingDest, getInbox, getMerchantAddons, getPaymentRequests, getPlans, requireMerchant } from "@/lib/data";
 import { formatEGP } from "@/lib/plans";
 import { AddonBuyForm } from "./buy-form";
 
@@ -19,7 +10,7 @@ export const metadata: Metadata = { title: "متجر الإضافات" };
 
 export default async function AddonsPage({ searchParams }: PageProps<"/dashboard/addons">) {
   const sp = await searchParams;
-  const m = (await getSession())!.merchant!;
+  const m = (await requireMerchant()).merchant;
   const [catalog, owned, requests, price, plans] = await Promise.all([
     getAddonCatalog(),
     getMerchantAddons(m.id),

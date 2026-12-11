@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { billingOf, formatDate, type BillingState } from "@/lib/billing";
-import { adminMerchants, getPlans } from "@/lib/data";
+import { adminMerchants, adminVisits, getPlans } from "@/lib/data";
 import { setVerified } from "../actions";
 
 export const metadata: Metadata = { title: "التجار" };
@@ -14,7 +14,7 @@ const STATE: Record<BillingState, { label: string; cls: string }> = {
 };
 
 export default async function AdminMerchantsPage() {
-  const [merchants, plans] = await Promise.all([adminMerchants(), getPlans()]);
+  const [merchants, plans, visits] = await Promise.all([adminMerchants(), getPlans(), adminVisits()]);
   const counts = merchants.reduce<Record<BillingState, number>>(
     (acc, m) => ((acc[billingOf(m).state] += 1), acc),
     { unpaid: 0, active: 0, grace: 0, expired: 0 },
@@ -30,13 +30,14 @@ export default async function AdminMerchantsPage() {
         ))}
       </ul>
       <div className="overflow-x-auto rounded-[22px] bg-white">
-        <table className="w-full min-w-[760px] text-sm">
+        <table className="w-full min-w-[860px] text-sm">
           <thead className="text-muted">
             <tr className="border-b border-line-soft">
               <th className="p-3 text-start font-medium">التاجر</th>
               <th className="p-3 text-start font-medium">الخطة</th>
               <th className="p-3 text-start font-medium">الاشتراك</th>
               <th className="p-3 text-start font-medium">لحد</th>
+              <th className="p-3 text-start font-medium">الزيارات (7 أيام / الكل)</th>
               <th className="p-3 text-start font-medium">التوثيق</th>
             </tr>
           </thead>
@@ -58,6 +59,9 @@ export default async function AdminMerchantsPage() {
                     <span className={`rounded-full px-3 py-1 text-xs font-bold ${STATE[b.state].cls}`}>{STATE[b.state].label}</span>
                   </td>
                   <td className="p-3">{b.paidUntil ? formatDate(b.paidUntil) : "—"}</td>
+                  <td className="p-3 font-num">
+                    {visits.byMerchant[m.id]?.last7 ?? 0} / {visits.byMerchant[m.id]?.total ?? 0}
+                  </td>
                   <td className="p-3">
                     <form action={setVerified}>
                       <input type="hidden" name="id" value={m.id} />

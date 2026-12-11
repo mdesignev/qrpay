@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { billingOf, formatDate } from "@/lib/billing";
-import { adminRequests, getAddonCatalog, getPlans } from "@/lib/data";
+import { adminRequests, adminVisits, getAddonCatalog, getPlans } from "@/lib/data";
 import { requestLabel } from "@/lib/requests";
 import { formatEGP } from "@/lib/plans";
 import { reviewPayment } from "./actions";
@@ -13,11 +13,12 @@ const when = (iso: string) =>
   new Intl.DateTimeFormat("ar-EG-u-nu-latn", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 
 export default async function AdminRequestsPage() {
-  const [pending, all, plans, catalog] = await Promise.all([
+  const [pending, all, plans, catalog, visits] = await Promise.all([
     adminRequests("pending"),
     adminRequests("all"),
     getPlans(),
     getAddonCatalog(),
+    adminVisits(),
   ]);
   const done = all.filter((r) => r.status !== "pending").slice(0, 20);
   return (
@@ -28,6 +29,27 @@ export default async function AdminRequestsPage() {
           قارن الرقم والمبلغ بالتحويل اللي وصلك في InstaPay أو المحفظة، وبعدين أكّد. التأكيد بيفعّل الصفحة ويمد الاشتراك على طول.
         </p>
       </div>
+
+      <section aria-labelledby="visits" className="flex flex-col gap-3">
+        <h2 id="visits" className="text-xl font-bold">
+          زيارات صفحات التجار
+        </h2>
+        <ul className="grid grid-cols-3 gap-3">
+          {[
+            { label: "النهارده", n: visits.today },
+            { label: "آخر 7 أيام", n: visits.last7 },
+            { label: "من الأول", n: visits.total },
+          ].map((v) => (
+            <li key={v.label} className="flex flex-col gap-1 rounded-[22px] bg-white p-4">
+              <span className="text-sm text-muted">{v.label}</span>
+              <span className="font-display text-4xl leading-none">{v.n}</span>
+            </li>
+          ))}
+        </ul>
+        <Link href="/admin/merchants" className="text-sm text-blue underline-offset-4 hover:underline">
+          زيارات كل تاجر في صفحة التجار
+        </Link>
+      </section>
 
       {pending.length === 0 ? (
         <p className="rounded-[26px] bg-white p-6 text-lg">مفيش طلبات مستنية دلوقتي.</p>
@@ -70,6 +92,15 @@ export default async function AdminRequestsPage() {
                     </dd>
                   </div>
                 </dl>
+                {r.proof_path ? (
+                  <a href={r.proof_path} target="_blank" rel="noopener noreferrer" className="flex flex-col gap-2 rounded-[20px] bg-cloud p-3">
+                    <span className="text-xs text-muted">صورة إثبات التحويل (اضغط للتكبير)</span>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={r.proof_path} alt="صورة إثبات التحويل" className="max-h-72 w-full rounded-2xl object-contain" />
+                  </a>
+                ) : (
+                  <p className="text-sm text-muted">التاجر مرفقش صورة إثبات.</p>
+                )}
                 <form action={reviewPayment} className="flex flex-col gap-3">
                   <input type="hidden" name="id" value={r.id} />
                   <label className="flex flex-col gap-1.5 text-sm font-bold">

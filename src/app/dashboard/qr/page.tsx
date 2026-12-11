@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getMethods, getPlans, getSession } from "@/lib/data";
+import { getMethods, getPlans, requireMerchant } from "@/lib/data";
 import { siteUrl } from "@/lib/env";
 import { METHODS } from "@/lib/methods";
 import { payUrl } from "@/lib/qr";
@@ -8,7 +8,7 @@ import { QrEditor } from "./qr-editor";
 export const metadata: Metadata = { title: "تصميم الـ QR" };
 
 export default async function QrPage() {
-  const m = (await getSession())!.merchant!;
+  const m = (await requireMerchant()).merchant;
   const methods = (await getMethods(m.id)).filter((x) => x.is_active);
   const names = [...new Set(methods.map((x) => METHODS[x.kind].name))];
   return (

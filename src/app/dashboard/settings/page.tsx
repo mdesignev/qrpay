@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { btn } from "@/components/brand";
-import { getPlans, getSession } from "@/lib/data";
+import { getPlans, requireMerchant } from "@/lib/data";
 import { siteUrl } from "@/lib/env";
 import { LogoForm, ProfileForm } from "./settings-client";
 
 export const metadata: Metadata = { title: "الإعدادات" };
 
 export default async function SettingsPage() {
-  const session = (await getSession())!;
+  const session = await requireMerchant();
   const m = session.merchant!;
   return (
     <div className="flex flex-col gap-5">

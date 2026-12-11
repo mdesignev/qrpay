@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { demoReview, demoSetState } from "@/app/actions";
 import { billingOf, formatDate } from "@/lib/billing";
-import { getAddonCatalog, getBillingDest, getPaymentRequests, getPlans, getSession } from "@/lib/data";
+import { getAddonCatalog, getBillingDest, getPaymentRequests, getPlans, requireMerchant } from "@/lib/data";
 import { requestLabel } from "@/lib/requests";
 import { IS_DEMO } from "@/lib/env";
 import { formatEGP, isPlanId } from "@/lib/plans";
@@ -13,7 +13,7 @@ const STATUS = { pending: "بنراجعه", approved: "اتفعّل", rejected: 
 
 export default async function BillingPage({ searchParams }: PageProps<"/dashboard/billing">) {
   const sp = await searchParams;
-  const m = (await getSession())!.merchant!;
+  const m = (await requireMerchant()).merchant;
   const requests = await getPaymentRequests(m.id);
   const b = billingOf(m);
   const open = requests.find((r) => r.status === "pending" && r.kind === "subscription");

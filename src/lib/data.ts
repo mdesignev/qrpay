@@ -1,5 +1,6 @@
 import "server-only";
 import { connection } from "next/server";
+import { redirect } from "next/navigation";
 import { IS_DEMO } from "./env";
 import { demo } from "./demo-store";
 import { asUser } from "./db";
@@ -27,6 +28,17 @@ export async function getSession(): Promise<Session | null> {
   return { userId: user.id, email: user.email, phone: null, merchant: (data as Merchant) ?? null };
 }
 
+/**
+ * For merchant pages: the session with its merchant, or a redirect. Pages render alongside the
+ * dashboard layout, so they can't rely on the layout's own redirect having run first.
+ */
+export async function requireMerchant(next = "/dashboard"): Promise<Session & { merchant: Merchant }> {
+  const s = await getSession();
+  if (!s) redirect(`/login?next=${encodeURIComponent(next)}`);
+  if (!s.merchant) redirect("/onboarding");
+  return s as Session & { merchant: Merchant };
+}
+
 export async function getMethods(merchantId: string): Promise<PaymentMethod[]> {
   if (IS_DEMO) return [...demo().methods].sort((a, b) => a.position - b.position);
   const backend = await createClient();
@@ -52,6 +64,7 @@ export async function getStats(): Promise<Stats> {
     recent.forEach((e) => e.kind && counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1));
     return {
       views7d: recent.filter((e) => e.event === "view").length,
+      viewsTotal: events.filter((e) => e.event === "view").length,
       daily: days.map((d) => ({
         day: d.toISOString().slice(0, 10),
         views: recent.filter((e) => e.event === "view" && e.at >= d.getTime() && e.at < d.getTime() + day).length,
@@ -62,8 +75,8 @@ export async function getStats(): Promise<Stats> {
   const backend = await createClient();
   const { data, error } = await backend.rpc("merchant_stats", { p_days: 7 });
   if (error) throw error;
-  const d = data as { views: number; daily: { day: string; views: number }[]; byMethod: { kind: MethodKind; count: number }[] };
-  return { views7d: d.views, daily: d.daily ?? [], byMethod: d.byMethod ?? [] };
+  const d = data as { views: number; viewsTotal?: number; daily: { day: string; views: number }[]; byMethod: { kind: MethodKind; count: number }[] };
+  return { views7d: d.views, viewsTotal: d.viewsTotal ?? d.views, daily: d.daily ?? [], byMethod: d.byMethod ?? [] };
 }
 
 export async function getPublicPage(slug: string): Promise<PublicPage | LockedPage | null> {
@@ -125,6 +138,7 @@ type PlanRow = {
 };
 
 export async function getPlans(): Promise<Plans> {
+  await connection(); // prices are edited from /admin, so never bake them in at build time
   if (IS_DEMO) return demo().plans;
   const backend = await createClient();
   const [plans, prices] = await Promise.all([
@@ -194,7 +208,8 @@ export async function adminRequests(status: "pending" | "all"): Promise<AdminReq
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .map((r) => ({ ...r, merchant: { business_name: d.merchant.business_name, slug: d.merchant.slug, paid_until: d.merchant.paid_until } }));
   }
-  const { user } = await createClient();
+  const backend = await createClient();
+  const { user } = backend;
   // Runs as the signed-in staff member, so the "staff: read" policies decide what is visible.
   const rows = await asUser(user?.id ?? null, (tx) => tx`
     select r.*, json_build_object('business_name', m.business_name, 'slug', m.slug, 'paid_until', m.paid_until) as merchant
@@ -202,7 +217,49 @@ export async function adminRequests(status: "pending" | "all"): Promise<AdminReq
     where ${status === "pending" ? tx`r.status = 'pending'` : tx`true`}
     order by r.created_at ${status === "pending" ? tx`asc` : tx`desc`}
     limit 100`);
-  return Array.from(rows) as unknown as AdminRequest[];
+  const list = Array.from(rows) as unknown as AdminRequest[];
+  // Transfer screenshots are private: staff get links that expire in an hour.
+  const paths = list.map((r) => r.proof_path).filter((p): p is string => !!p);
+  if (paths.length) {
+    const { data: signed } = await backend.storage.from("proofs").createSignedUrls(paths, 3600);
+    const byPath = new Map((signed ?? []).map((x) => [x.path, x.signedUrl]));
+    for (const r of list) if (r.proof_path) r.proof_path = byPath.get(r.proof_path) ?? null;
+  }
+  return list;
+}
+
+export type VisitTotals = { total: number; last7: number; today: number; byMerchant: Record<string, { total: number; last7: number }> };
+
+/** Page visits across every merchant, for /admin. Staff read page_events through their own policy. */
+export async function adminVisits(): Promise<VisitTotals> {
+  if (IS_DEMO) {
+    const d = demo();
+    const views = d.events.filter((e) => e.event === "view");
+    const week = Date.now() - 7 * 86_400_000;
+    const midnight = new Date().setHours(0, 0, 0, 0);
+    const last7 = views.filter((e) => e.at >= week).length;
+    return {
+      total: views.length,
+      last7,
+      today: views.filter((e) => e.at >= midnight).length,
+      byMerchant: { [d.merchant.id]: { total: views.length, last7 } },
+    };
+  }
+  const { user } = await createClient();
+  const rows = await asUser(user?.id ?? null, (tx) => tx`
+    select merchant_id,
+           count(*)::int as total,
+           count(*) filter (where created_at >= now() - interval '7 days')::int as last7,
+           count(*) filter (where created_at >= date_trunc('day', now() at time zone 'Africa/Cairo') at time zone 'Africa/Cairo')::int as today
+    from public.page_events where event = 'view' group by merchant_id`);
+  const out: VisitTotals = { total: 0, last7: 0, today: 0, byMerchant: {} };
+  for (const r of rows as unknown as { merchant_id: string; total: number; last7: number; today: number }[]) {
+    out.total += r.total;
+    out.last7 += r.last7;
+    out.today += r.today;
+    out.byMerchant[r.merchant_id] = { total: r.total, last7: r.last7 };
+  }
+  return out;
 }
 
 export async function adminMerchants(): Promise<Merchant[]> {

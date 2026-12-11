@@ -7,6 +7,7 @@ import { demo, demoApplyReview } from "@/lib/demo-store";
 import { IS_DEMO } from "@/lib/env";
 import { normalizeDigits, toAsciiDigits } from "@/lib/methods";
 import { isPlanId } from "@/lib/plans";
+import { notifyMerchant } from "@/lib/notify";
 import { createClient } from "@/lib/server-db";
 import type { FormState } from "@/app/actions";
 
@@ -26,8 +27,21 @@ export async function reviewPayment(fd: FormData) {
     demoApplyReview(id, approve, note);
   } else {
     const backend = await createClient();
+    const { data: req } = await backend.from("payment_requests").select("merchant_id, kind").eq("id", id).maybeSingle();
     const { error } = await backend.rpc("staff_review_payment", { p_id: id, p_approve: approve, p_note: note });
     if (error) throw new Error("REVIEW_FAILED");
+    if (req) {
+      const r = req as { merchant_id: string; kind: "subscription" | "addon" };
+      const what = r.kind === "addon" ? "طلب الإضافة" : "طلب التفعيل";
+      await notifyMerchant(
+        r.merchant_id,
+        approve ? `اتأكد ${what} على QRPAY` : `${what} على QRPAY محتاج مراجعة`,
+        approve
+          ? [`أكدنا التحويل و${r.kind === "addon" ? "فعّلنا الإضافة" : "فعّلنا صفحتك"}. شكراً لك.`]
+          : [`مقدرناش نأكد التحويل بتاع ${what}.`, ...(note ? [`السبب: ${note}`] : []), "تقدر تبعت طلب جديد من لوحة التحكم."],
+        r.kind === "addon" ? "/dashboard/addons" : "/dashboard/billing",
+      );
+    }
   }
   revalidatePath("/", "layout");
 }

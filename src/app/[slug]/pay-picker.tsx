@@ -6,7 +6,7 @@ import { useGSAP } from "@gsap/react";
 import { track } from "@/app/actions";
 import { MethodBadge } from "@/components/brand";
 import { Icon } from "@/components/ui";
-import { formatHandle } from "@/lib/methods";
+import { WALLET_USSD, dialHref, formatHandle } from "@/lib/methods";
 import { PAY_T, type Lang } from "@/lib/pay-i18n";
 import type { PublicPage } from "@/lib/types";
 
@@ -149,6 +149,15 @@ export function PayPicker({ slug, methods, holder, cta, ink, lang = "ar" }: Prop
                   <Icon name={copied ? "check" : "copy"} size={22} />
                   {m.kind === "instapay" ? t.copyAddress : t.copyNumber}
                 </button>
+                {WALLET_USSD[m.kind] && (
+                  <a
+                    href={dialHref(WALLET_USSD[m.kind]!)}
+                    onClick={() => track(slug, "open_link", m.kind).catch(() => {})}
+                    className="inline-flex min-h-14 items-center justify-center rounded-full border-2 border-night px-6 text-lg font-bold hover:bg-white/50"
+                  >
+                    {t.openWallet}&nbsp;<bdi dir="ltr" className="font-num">{WALLET_USSD[m.kind]}</bdi>
+                  </a>
+                )}
                 <p className="text-center text-sm">{t.hints[m.kind]}</p>
 
                 {copied && (

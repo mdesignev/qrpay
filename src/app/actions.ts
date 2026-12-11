@@ -17,6 +17,7 @@ import { METHOD_KINDS, toAsciiDigits, validateHandle, validateInstapayLink, type
 import { isPlanId } from "@/lib/plans";
 import { normalizeSlug, validateSlug } from "@/lib/slug";
 import { sendSignInCode, signOut as endSession, verifySignInCode } from "@/lib/auth";
+import { notifyStaff } from "@/lib/notify";
 import { createClient } from "@/lib/server-db";
 import type { EventName } from "@/lib/types";
 
@@ -86,6 +87,10 @@ export async function createMerchant(_: FormState, fd: FormData): Promise<FormSt
     if (error.code === "23505") return { error: "الرابط ده مستخدم، اختار رابط تاني." };
     return { error: "حصلت مشكلة في الحفظ. جرّب تاني." };
   }
+  await notifyStaff(`تاجر جديد: ${parsed.value.business_name}`, [
+    `${parsed.value.business_name} عمل حساب جديد على QRPAY.`,
+    `الرابط: qrpay/${parsed.value.slug}`,
+  ], "/admin/merchants");
   redirect("/dashboard/wallets");
 }
 
@@ -273,6 +278,10 @@ export async function completeOnboarding(input: OnboardingInput): Promise<FormSt
     if (error.code === "23505") return { error: "الرابط ده مستخدم، اختار رابط تاني." };
     return { error: "حصلت مشكلة في الحفظ. جرّب تاني." };
   }
+  await notifyStaff(`تاجر جديد: ${parsed.value.business_name}`, [
+    `${parsed.value.business_name} عمل حساب جديد على QRPAY.`,
+    `الرابط: qrpay/${parsed.value.slug}`,
+  ], "/admin/merchants");
   if (methods.length) {
     await backend.from("payment_methods").insert(
       methods.map((m, i) => ({ merchant_id: session.userId, kind: m.kind, handle: m.handle, position: i })),
@@ -299,6 +308,13 @@ export async function requestPayment(_: FormState, fd: FormData): Promise<FormSt
           : "اكتب الرقم اللي حوّلت منه أو رقم العملية اللي في رسالة التحويل.",
     };
 
+  const proof = fd.get("proof");
+  const hasProof = proof instanceof File && proof.size > 0;
+  if (hasProof) {
+    if (proof.size > 3_000_000) return { error: "صورة الإثبات لازم تكون أقل من 3 ميجا." };
+    if (!["image/png", "image/jpeg", "image/webp"].includes(proof.type)) return { error: "ارفع صورة الإثبات PNG أو JPG." };
+  }
+
   if (IS_DEMO) {
     const d = demo();
     if (d.requests.some((r) => r.status === "pending" && r.kind === "subscription")) return { error: "عندك طلب لسه بنراجعه." };
@@ -317,6 +333,7 @@ export async function requestPayment(_: FormState, fd: FormData): Promise<FormSt
       note: null,
       created_at: new Date().toISOString(),
       reviewed_at: null,
+      proof_path: hasProof ? `data:${proof.type};base64,${Buffer.from(await proof.arrayBuffer()).toString("base64")}` : null,
     });
     revalidatePath("/dashboard", "layout");
     return { ok: true };
@@ -325,14 +342,27 @@ export async function requestPayment(_: FormState, fd: FormData): Promise<FormSt
   const session = await getSession();
   if (!session?.merchant) redirect("/onboarding");
   const backend = await createClient();
+  let proof_path: string | null = null;
+  if (hasProof) {
+    // Private bucket, in the merchant's own folder; staff open it through a signed link.
+    proof_path = `${session.userId}/billing-${crypto.randomUUID()}.${proof.type === "image/jpeg" ? "jpg" : proof.type.split("/")[1]}`;
+    const up = await backend.storage.from("proofs").upload(proof_path, proof, { contentType: proof.type });
+    if (up.error) return { error: "مقدرناش نرفع صورة الإثبات. جرّب صورة تانية." };
+  }
   // amount is overwritten by the fill_request_amount trigger; 0 only satisfies the column.
   const { error } = await backend
     .from("payment_requests")
-    .insert({ merchant_id: session.userId, plan, cycle, method, reference, amount: 0 });
+    .insert({ merchant_id: session.userId, plan, cycle, method, reference, amount: 0, proof_path });
   if (error) {
     if (error.code === "23505") return { error: "عندك طلب لسه بنراجعه." };
     return { error: "مقدرناش نسجّل الطلب. جرّب تاني." };
   }
+  await notifyStaff(`طلب تفعيل جديد: ${session.merchant.business_name}`, [
+    `${session.merchant.business_name} (qrpay/${session.merchant.slug}) بعت طلب تفعيل.`,
+    `الخطة: ${plan}، ${cycle === "annual" ? "سنوي" : "شهري"}، طريقة الدفع: ${method === "fawry" ? "فوري" : "تحويل"}.`,
+    `المرجع: ${reference}`,
+    proof_path ? "مرفق صورة إثبات التحويل." : "من غير صورة إثبات.",
+  ]);
   revalidatePath("/dashboard", "layout");
   return { ok: true };
 }
@@ -376,6 +406,12 @@ export async function requestAddon(_: FormState, fd: FormData): Promise<FormStat
   if (method === "fawry" && !(await getBillingDest()).fawry) return { error: "الدفع بفوري لسه مش متاح. استخدم التحويل." };
   if (reference.length < 3 || reference.length > 80)
     return { error: "اكتب الرقم اللي حوّلت منه أو رقم العملية اللي في رسالة التحويل." };
+  const proof = fd.get("proof");
+  const hasProof = proof instanceof File && proof.size > 0;
+  if (hasProof) {
+    if (proof.size > 3_000_000) return { error: "صورة الإثبات لازم تكون أقل من 3 ميجا." };
+    if (!["image/png", "image/jpeg", "image/webp"].includes(proof.type)) return { error: "ارفع صورة الإثبات PNG أو JPG." };
+  }
 
   if (IS_DEMO) {
     const d = demo();
@@ -394,16 +430,28 @@ export async function requestAddon(_: FormState, fd: FormData): Promise<FormStat
       note: null,
       created_at: new Date().toISOString(),
       reviewed_at: null,
+      proof_path: hasProof ? `data:${proof.type};base64,${Buffer.from(await proof.arrayBuffer()).toString("base64")}` : null,
     });
   } else {
     const backend = await createClient();
+    let proof_path: string | null = null;
+    if (hasProof) {
+      proof_path = `${session.userId}/billing-${crypto.randomUUID()}.${proof.type === "image/jpeg" ? "jpg" : proof.type.split("/")[1]}`;
+      const up = await backend.storage.from("proofs").upload(proof_path, proof, { contentType: proof.type });
+      if (up.error) return { error: "مقدرناش نرفع صورة الإثبات. جرّب صورة تانية." };
+    }
     const { error } = await backend
       .from("payment_requests")
-      .insert({ merchant_id: session.userId, kind: "addon", addon_key: key, method, reference, amount: 0 });
+      .insert({ merchant_id: session.userId, kind: "addon", addon_key: key, method, reference, amount: 0, proof_path });
     if (error) {
       if (error.code === "23505") return { error: "طلب الإضافة دي لسه بنراجعه." };
       return { error: "مقدرناش نسجّل الطلب. جرّب تاني." };
     }
+    await notifyStaff(`طلب إضافة جديد: ${session.merchant.business_name}`, [
+      `${session.merchant.business_name} (qrpay/${session.merchant.slug}) طلب إضافة «${addon.name}».`,
+      `المرجع: ${reference}`,
+      proof_path ? "مرفق صورة إثبات التحويل." : "من غير صورة إثبات.",
+    ]);
   }
   revalidatePath("/dashboard", "layout");
   return { ok: true };

@@ -4,7 +4,7 @@ import { btn } from "@/components/brand";
 import { QrImage } from "@/components/qr-card";
 import { Icon, TileLink } from "@/components/ui";
 import { billingOf } from "@/lib/billing";
-import { getMethods, getPlans, getSession, getStats } from "@/lib/data";
+import { getMethods, getPlans, getStats, requireMerchant } from "@/lib/data";
 import { IS_DEMO, siteUrl } from "@/lib/env";
 import { METHODS } from "@/lib/methods";
 import { payUrl } from "@/lib/qr";
@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "الرئيسية" };
 
 export default async function DashboardHome({ searchParams }: PageProps<"/dashboard">) {
   const welcome = (await searchParams).welcome === "1";
-  const m = (await getSession())!.merchant!;
+  const m = (await requireMerchant()).merchant;
   const [methods, stats] = await Promise.all([getMethods(m.id), getStats()]);
   const pageUrl = `${siteUrl()}/${m.slug}`;
   const max = Math.max(1, ...stats.daily.map((d) => d.views));
@@ -70,6 +70,9 @@ export default async function DashboardHome({ searchParams }: PageProps<"/dashbo
             <p>
               <span className="font-display text-5xl leading-none">{stats.views7d}</span>{" "}
               <span className="text-sm text-ink-2">زيارة للصفحة</span>
+            </p>
+            <p className="text-sm text-ink-2">
+              من الأول: <span className="font-num font-bold">{stats.viewsTotal}</span> زيارة
             </p>
             {top && <p className="text-sm text-ink-2">الأكتر استخداماً: {METHODS[top.kind].name}</p>}
           </div>

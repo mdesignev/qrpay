@@ -57,6 +57,18 @@ export const METHODS: Record<MethodKind, MethodSpec> = {
   },
 };
 
+/**
+ * The wallet's own USSD menu, so a payer can go from the page to the wallet in one tap after copying
+ * the number. Opens the phone's dialer with the code; nothing is dialled until the payer presses call.
+ */
+export const WALLET_USSD: Partial<Record<MethodKind, string>> = {
+  vodafone_cash: "*9#",
+  etisalat_cash: "*777#",
+  orange_cash: "#7115#",
+};
+
+export const dialHref = (code: string) => `tel:${code.replace(/#/g, "%23")}`;
+
 export const METHOD_KINDS = Object.keys(METHODS) as MethodKind[];
 
 const EG_MOBILE = /^01[0125]\d{8}$/;

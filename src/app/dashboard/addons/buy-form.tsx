@@ -41,6 +41,17 @@ export function AddonBuyForm({ addonKey, name, price, dest }: { addonKey: string
         الرقم اللي حوّلت منه أو رقم العملية
         <input name="reference" required minLength={3} maxLength={80} className={`${field.input} ltr text-end font-num`} />
       </label>
+
+      <label className={field.label}>
+        صورة إثبات التحويل (اختياري)
+        <input
+          type="file"
+          name="proof"
+          accept="image/png,image/jpeg,image/webp"
+          className="rounded-2xl border-2 border-dashed border-line bg-cloud p-3 text-sm file:me-3 file:rounded-full file:border-0 file:bg-night file:px-4 file:py-2 file:font-bold file:text-white"
+        />
+        <span className={field.hint}>سكرين شوت من رسالة أو شاشة التحويل بتسرّع التأكيد. PNG أو JPG، أقل من 3 ميجا.</span>
+      </label>
       <FormError message={state?.error} />
       <button className={`${btn.primary} min-h-14 text-lg`} disabled={pending}>
         {pending ? "بنبعت…" : `بعت طلب التفعيل (${formatEGP(price)} ج.م)`}

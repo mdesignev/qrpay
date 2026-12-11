@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { getMethods, getPlans, getSession } from "@/lib/data";
+import { getMethods, getPlans, requireMerchant } from "@/lib/data";
 import { AddWallet, MethodRow } from "./wallets-client";
 
 export const metadata: Metadata = { title: "المحافظ" };
 
 export default async function WalletsPage() {
-  const m = (await getSession())!.merchant!;
+  const m = (await requireMerchant()).merchant;
   const methods = await getMethods(m.id);
   const limit = (await getPlans())[m.plan].methodLimit;
 

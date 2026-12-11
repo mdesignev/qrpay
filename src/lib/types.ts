@@ -38,6 +38,8 @@ export type PaymentRequest = {
   note: string | null;
   created_at: string;
   reviewed_at: string | null;
+  /** Screenshot of the transfer (proofs bucket path), or a data: URL in demo mode. */
+  proof_path?: string | null;
 };
 
 export type PaymentMethod = {
@@ -83,6 +85,8 @@ export type EventName = "view" | "method_select" | "copy" | "open_link";
 
 export type Stats = {
   views7d: number;
+  /** All visits since the page went live. */
+  viewsTotal: number;
   daily: { day: string; views: number }[]; // oldest → newest, 7 entries
   byMethod: { kind: MethodKind; count: number }[];
 };

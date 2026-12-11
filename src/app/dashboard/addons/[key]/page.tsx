@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { btn } from "@/components/brand";
 import { isAddonActive, isAddonKey } from "@/lib/addons";
-import { getAddonCatalog, getInvoices, getMerchantAddon, getSession } from "@/lib/data";
+import { getAddonCatalog, getInvoices, getMerchantAddon, requireMerchant } from "@/lib/data";
 import { siteUrl } from "@/lib/env";
 import { CatalogEditor, FlatEditor, HoursEditor, LinksEditor, MenuEditor } from "./editors";
 import { FLAT_FIELDS } from "./flat-fields";
@@ -28,7 +28,7 @@ const HELP: Record<string, string> = {
 export default async function AddonSettingsPage({ params }: PageProps<"/dashboard/addons/[key]">) {
   const { key } = await params;
   if (!isAddonKey(key)) notFound();
-  const m = (await getSession())!.merchant!;
+  const m = (await requireMerchant()).merchant;
   const addon = await getMerchantAddon(m.id, key);
   if (m.plan !== "ultimate" || !isAddonActive(addon)) redirect("/dashboard/addons");
   const meta = (await getAddonCatalog()).find((a) => a.key === key)!;

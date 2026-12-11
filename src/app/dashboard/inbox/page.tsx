@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { markInboxSeen } from "@/app/addon-actions";
-import { getInbox, getSession } from "@/lib/data";
+import { getInbox, requireMerchant } from "@/lib/data";
 
 export const metadata: Metadata = { title: "الوارد" };
 
@@ -9,7 +9,7 @@ const when = (iso: string) =>
 
 /** Transfer screenshots («إثبات التحويل») and private feedback («تقييمات وفيدباك»). */
 export default async function InboxPage() {
-  const m = (await getSession())!.merchant!;
+  const m = (await requireMerchant()).merchant;
   const items = await getInbox(m.id);
   const unseen = items.filter((i) => !i.seen).length;
   return (
