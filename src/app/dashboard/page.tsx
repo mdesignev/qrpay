@@ -8,6 +8,7 @@ import { getMethods, getPlans, getStats, requireMerchant } from "@/lib/data";
 import { IS_DEMO, siteUrl } from "@/lib/env";
 import { METHODS } from "@/lib/methods";
 import { payUrl } from "@/lib/qr";
+import { normalizeQrStyle } from "@/lib/qr-style";
 import { ShareTile } from "./share-tile";
 
 export const metadata: Metadata = { title: "الرئيسية" };
@@ -49,6 +50,7 @@ export default async function DashboardHome({ searchParams }: PageProps<"/dashbo
             <div className="rounded-2xl bg-white p-2">
               <QrImage
                 text={payUrl(siteUrl(), m.slug)}
+                style={normalizeQrStyle(m.qr_style)}
                 logo={{ src: m.logo_url, initial: m.business_name.slice(0, 1) }}
                 className="h-28 w-28 text-2xl sm:h-32 sm:w-32"
               />
@@ -96,7 +98,8 @@ export default async function DashboardHome({ searchParams }: PageProps<"/dashbo
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <TileLink href="/dashboard/qr" icon="print" title="صمّم واطبع الكود" sub="ستاند، ستيكر، كارت" tone="blue" />
+        <TileLink href="/dashboard/qr" icon="print" title="صمّم واطبع الكود" sub="شكل الكود، ستيكر 10×15، PNG وSVG" tone="blue" />
+        <TileLink href="/dashboard/look" icon="eye" title="شكل صفحة الدفع" sub="الألوان والزراير والروابط" />
         <ShareTile url={pageUrl} name={m.business_name} />
         <TileLink
           href="/dashboard/wallets"

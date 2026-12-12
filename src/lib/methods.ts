@@ -67,15 +67,38 @@ export const WALLET_USSD: Partial<Record<MethodKind, string>> = {
   orange_cash: "#7115#",
 };
 
+/**
+ * A ready transfer: Vodafone Cash's «*9*7*number*amount#» fills in the receiver and the amount, and the
+ * payer only confirms with their PIN. The other wallets have no one-step code, so they open the menu.
+ * Returns null when there's no amount (the plain menu is used instead).
+ */
+export function transferUssd(kind: MethodKind, handle: string, amount: number | null): string | null {
+  if (kind !== "vodafone_cash" || !amount || !/^01\d{9}$/.test(handle)) return null;
+  return `*9*7*${handle}*${amount}#`;
+}
+
+/** Payer-typed amount → whole or decimal pounds, or null. Accepts Arabic digits. */
+export function parseAmount(raw: string): number | null {
+  const v = toAsciiDigits(raw).replace(/[,\s]/g, "");
+  if (!/^\d{1,6}(\.\d{1,2})?$/.test(v)) return null;
+  const n = Number(v);
+  return n >= 1 && n <= 100_000 ? n : null;
+}
+
 export const dialHref = (code: string) => `tel:${code.replace(/#/g, "%23")}`;
 
 export const METHOD_KINDS = Object.keys(METHODS) as MethodKind[];
 
 const EG_MOBILE = /^01[0125]\d{8}$/;
 const IPA = /^[a-z0-9._-]{3,40}@instapay$/i;
-// Only official InstaPay hosts are accepted for payment links, so a hijacked
+// Only the wallets' official hosts are accepted for payment links, so a hijacked
 // account can't point customers at a look-alike page.
 const INSTAPAY_LINK_HOSTS = ["ipn.eg", "www.ipn.eg", "instapay.eg", "www.instapay.eg"];
+// Vodafone Cash's merchant links (vf.eg/vfcash?...) open the app on the merchant's wallet.
+const VFCASH_LINK_HOSTS = ["vf.eg", "www.vf.eg"];
+
+/** Wallets that can have an official "open the app" link. */
+export const LINK_KINDS: MethodKind[] = ["instapay", "vodafone_cash"];
 
 /** Arabic-Indic and Persian digits → ASCII. For amounts and counts (normalizeDigits is for phone numbers). */
 export function toAsciiDigits(input: string) {
@@ -113,6 +136,22 @@ export function validateInstapayLink(raw: string): { ok: true; value: string | n
     const u = new URL(v);
     if (u.protocol !== "https:" || !INSTAPAY_LINK_HOSTS.includes(u.hostname)) {
       return { ok: false, error: "لينك الدفع لازم يكون لينك InstaPay رسمي (ipn.eg)." };
+    }
+    return { ok: true, value: u.toString() };
+  } catch {
+    return { ok: false, error: "اللينك ده مش صحيح." };
+  }
+}
+
+/** The official app link for a wallet, checked against that wallet's own hosts. */
+export function validatePayLink(kind: MethodKind, raw: string): { ok: true; value: string | null } | { ok: false; error: string } {
+  if (kind === "instapay") return validateInstapayLink(raw);
+  const v = raw.trim();
+  if (!v || kind !== "vodafone_cash") return { ok: true, value: null };
+  try {
+    const u = new URL(v);
+    if (!["https:", "http:"].includes(u.protocol) || !VFCASH_LINK_HOSTS.includes(u.hostname)) {
+      return { ok: false, error: "لينك فودافون كاش لازم يكون اللينك الرسمي (vf.eg)." };
     }
     return { ok: true, value: u.toString() };
   } catch {

@@ -28,6 +28,18 @@ const ITEMS = [
     ),
   },
   {
+    href: "/dashboard/look",
+    label: "الشكل",
+    icon: (
+      <>
+        <path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.5-1.1-.3-.3-.5-.7-.5-1.1 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4-4-7.6-9-7.6z" />
+        <circle cx="7.5" cy="11" r="1" />
+        <circle cx="10.5" cy="7" r="1" />
+        <circle cx="15" cy="7.5" r="1" />
+      </>
+    ),
+  },
+  {
     href: "/dashboard/addons",
     label: "الإضافات",
     icon: (
@@ -93,7 +105,7 @@ export function DashNav() {
       {/* phone: bottom bar */}
       <nav
         aria-label="لوحة التحكم"
-        className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-line-soft bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-7 border-t border-line-soft bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {ITEMS.map((i) => (
           <Link
@@ -105,7 +117,7 @@ export function DashNav() {
             }`}
           >
             <span
-              className={`flex h-8 w-12 items-center justify-center rounded-full ${isOn(i.href) ? "bg-sun" : ""}`}
+              className={`flex h-8 w-10 items-center justify-center rounded-full ${isOn(i.href) ? "bg-sun" : ""}`}
             >
               <Icon>{i.icon}</Icon>
             </span>

@@ -13,7 +13,9 @@ import {
   getSession,
   logEvent,
 } from "@/lib/data";
-import { METHOD_KINDS, toAsciiDigits, validateHandle, validateInstapayLink, type MethodKind } from "@/lib/methods";
+import { METHOD_KINDS, toAsciiDigits, validateHandle, validatePayLink, type MethodKind } from "@/lib/methods";
+import { normalizePageTheme, type PageTheme } from "@/lib/page-theme";
+import { normalizeQrStyle, type QrStyle } from "@/lib/qr-style";
 import { isPlanId } from "@/lib/plans";
 import { normalizeSlug, validateSlug } from "@/lib/slug";
 import { sendSignInCode, signOut as endSession, verifySignInCode } from "@/lib/auth";
@@ -158,7 +160,7 @@ export async function addMethod(_: FormState, fd: FormData): Promise<FormState> 
   if (!METHOD_KINDS.includes(kind)) return { error: "اختار وسيلة الدفع." };
   const handle = validateHandle(kind, str(fd, "handle"));
   if (!handle.ok) return { error: handle.error };
-  const link = kind === "instapay" ? validateInstapayLink(str(fd, "link")) : ({ ok: true, value: null } as const);
+  const link = validatePayLink(kind, str(fd, "link"));
   if (!link.ok) return { error: link.error };
 
   if (IS_DEMO) {
@@ -212,6 +214,86 @@ export async function toggleMethod(id: string, active: boolean) {
     await backend.from("payment_methods").update({ is_active: active }).eq("id", id);
   }
   revalidatePath("/", "layout");
+}
+
+/** Sets or clears a wallet's official app link (InstaPay ipn.eg, Vodafone Cash vf.eg). */
+export async function updateMethodLink(id: string, raw: string): Promise<FormState> {
+  if (IS_DEMO) {
+    const m = demo().methods.find((x) => x.id === id);
+    if (!m) return { error: "المحفظة مش موجودة." };
+    const link = validatePayLink(m.kind, raw);
+    if (!link.ok) return { error: link.error };
+    m.link = link.value;
+  } else {
+    const backend = await createClient();
+    const { data: m } = await backend.from("payment_methods").select("kind").eq("id", id).maybeSingle();
+    if (!m) return { error: "المحفظة مش موجودة." };
+    const link = validatePayLink((m as { kind: MethodKind }).kind, raw);
+    if (!link.ok) return { error: link.error };
+    const { error } = await backend.from("payment_methods").update({ link: link.value }).eq("id", id);
+    if (error) return { error: "حصلت مشكلة في الحفظ." };
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+// ───────────────────────── QR design and page look ─────────────────────────
+
+export async function saveQrDesign(input: Partial<QrStyle>): Promise<FormState> {
+  const qr_style = normalizeQrStyle(input);
+  if (IS_DEMO) {
+    demo().merchant.qr_style = qr_style;
+    return { ok: true };
+  }
+  const session = await getSession();
+  if (!session?.merchant) return { error: "سجّل دخول الأول." };
+  const backend = await createClient();
+  const { error } = await backend.from("merchants").update({ qr_style }).eq("id", session.userId);
+  if (error) return { error: "حصلت مشكلة في الحفظ." };
+  revalidatePath("/dashboard", "layout");
+  return { ok: true };
+}
+
+export async function savePageTheme(input: Partial<PageTheme> & { brand_color?: string; cta_text?: string }): Promise<FormState> {
+  const page_theme = normalizePageTheme(input);
+  const patch: Record<string, unknown> = { page_theme };
+  if (input.brand_color && /^#[0-9a-f]{6}$/i.test(input.brand_color)) patch.brand_color = input.brand_color;
+  const cta = input.cta_text?.trim().slice(0, 40);
+  if (cta && cta.length >= 2) patch.cta_text = cta;
+  if (IS_DEMO) {
+    Object.assign(demo().merchant, patch);
+    return { ok: true };
+  }
+  const session = await getSession();
+  if (!session?.merchant) return { error: "سجّل دخول الأول." };
+  const backend = await createClient();
+  const { error } = await backend.from("merchants").update(patch).eq("id", session.userId);
+  if (error) return { error: "حصلت مشكلة في الحفظ." };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** A background picture for the printed sticker (the QR goes in its middle). Stored with the logos. */
+export type UploadState = { error?: string; ok?: boolean; url?: string } | undefined;
+
+export async function uploadPrintBackground(_: UploadState, fd: FormData): Promise<UploadState> {
+  const file = fd.get("background");
+  if (!(file instanceof File) || file.size === 0) return { error: "اختار صورة." };
+  if (file.size > 3_000_000) return { error: "الصورة لازم تكون أقل من 3 ميجا." };
+  if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) return { error: "استخدم PNG أو JPG أو WEBP." };
+  if (IS_DEMO) return { error: "رفع الخلفية بيشتغل بعد ربط قاعدة البيانات." };
+  const session = await getSession();
+  if (!session?.merchant) return { error: "سجّل دخول الأول." };
+  const backend = await createClient();
+  const ext = file.type.split("/")[1];
+  const path = `${session.userId}/print-bg-${Date.now()}.${ext}`;
+  const up = await backend.storage.from("logos").upload(path, file, { upsert: true, contentType: file.type });
+  if (up.error) return { error: "مقدرناش نرفع الصورة." };
+  const { data } = backend.storage.from("logos").getPublicUrl(path);
+  const qr_style = { ...normalizeQrStyle(session.merchant.qr_style), printBg: data.publicUrl };
+  await backend.from("merchants").update({ qr_style: normalizeQrStyle(qr_style) }).eq("id", session.userId);
+  revalidatePath("/dashboard", "layout");
+  return { ok: true, url: data.publicUrl };
 }
 
 // ───────────────────────── public page analytics ─────────────────────────

@@ -17,6 +17,8 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
     <PayView
       page={page}
       lang={en ? "en" : "ar"}
+      amount={invoice.paid ? null : invoice.amount}
+      lockAmount
       top={
         <section aria-label={en ? "Amount due" : "المبلغ المطلوب"} className="mx-5 flex flex-col items-center gap-1 rounded-[26px] bg-white p-5 text-center text-night">
           <span className="text-sm font-bold text-muted">

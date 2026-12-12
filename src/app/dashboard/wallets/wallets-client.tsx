@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { addMethod, deleteMethod, toggleMethod } from "@/app/actions";
+import { addMethod, deleteMethod, toggleMethod, updateMethodLink } from "@/app/actions";
 import { MethodBadge, btn } from "@/components/brand";
 import { Icon } from "@/components/ui";
 import { WalletInput } from "@/components/wallet-input";
-import { METHODS, formatHandle } from "@/lib/methods";
+import { LINK_KINDS, METHODS, formatHandle } from "@/lib/methods";
 import type { PaymentMethod } from "@/lib/types";
 
 export function MethodRow({ method }: { method: PaymentMethod }) {
@@ -41,6 +41,7 @@ export function MethodRow({ method }: { method: PaymentMethod }) {
           />
         </button>
       </div>
+      {LINK_KINDS.includes(method.kind) && <LinkField method={method} />}
       {confirming ? (
         <div className="grid grid-cols-2 gap-2">
           <button type="button" className={`${btn.secondary} min-h-11`} onClick={() => setConfirming(false)}>
@@ -62,6 +63,52 @@ export function MethodRow({ method }: { method: PaymentMethod }) {
         </button>
       )}
     </li>
+  );
+}
+
+/** The wallet's official app link: the pay page shows an «open the app» button when it's set. */
+export function LinkField({ method }: { method: PaymentMethod }) {
+  const [value, setValue] = useState(method.link ?? "");
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const changed = value.trim() !== (method.link ?? "");
+  const id = `link-${method.id}`;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-xs font-bold text-muted">
+        {method.kind === "instapay" ? "لينك دفع InstaPay (ipn.eg)" : "لينك فودافون كاش الرسمي (vf.eg)"}، يفتح التطبيق للعميل على طول
+      </label>
+      <div className="flex gap-2">
+        <input
+          id={id}
+          value={value}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setMsg(null);
+          }}
+          placeholder={method.kind === "instapay" ? "https://ipn.eg/…" : "http://vf.eg/vfcash?…"}
+          className="ltr min-h-11 w-full rounded-xl border border-line bg-white px-3 text-sm focus:border-blue focus:outline-none"
+        />
+        <button
+          type="button"
+          disabled={!changed || pending}
+          onClick={() =>
+            start(async () => {
+              const r = await updateMethodLink(method.id, value);
+              setMsg(r?.error ? { ok: false, text: r.error } : { ok: true, text: value.trim() ? "اتحفظ ✓" : "اتشال ✓" });
+            })
+          }
+          className={`${btn.secondary} min-h-11 shrink-0 px-4 disabled:opacity-50`}
+        >
+          {pending ? "…" : "حفظ"}
+        </button>
+      </div>
+      {msg && (
+        <p role={msg.ok ? "status" : "alert"} className={`text-xs ${msg.ok ? "font-bold text-[#0a7a55]" : "text-danger"}`}>
+          {msg.text}
+        </p>
+      )}
+    </div>
   );
 }
 

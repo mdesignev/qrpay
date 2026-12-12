@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { MethodBadge, btn } from "./brand";
 import { Icon } from "./ui";
-import { METHOD_KINDS, METHODS, detectKind, validateHandle, type MethodKind } from "@/lib/methods";
+import { LINK_KINDS, METHOD_KINDS, METHODS, detectKind, validateHandle, validatePayLink, type MethodKind } from "@/lib/methods";
 
 type Props = {
   onAdd: (m: { kind: MethodKind; handle: string; link: string }) => void | Promise<void>;
@@ -34,8 +34,13 @@ export function WalletInput({ onAdd, busy, allowLink, serverError }: Props) {
       setError(v.error);
       return;
     }
+    const l = allowLink && LINK_KINDS.includes(kind) ? validatePayLink(kind, link) : null;
+    if (l && !l.ok) {
+      setError(l.error);
+      return;
+    }
     setError(null);
-    await onAdd({ kind, handle: v.value, link });
+    await onAdd({ kind, handle: v.value, link: l?.ok ? (l.value ?? "") : "" });
     setValue("");
     setPicked(null);
     setLink("");
@@ -87,11 +92,12 @@ export function WalletInput({ onAdd, busy, allowLink, serverError }: Props) {
         </p>
       )}
 
-      {allowLink && kind === "instapay" && (
+      {allowLink && kind && LINK_KINDS.includes(kind) && (
         <input
           value={link}
           onChange={(e) => setLink(e.target.value)}
-          placeholder="لينك دفع InstaPay (اختياري) https://ipn.eg/…"
+          aria-label={`لينك ${METHODS[kind].name} الرسمي (اختياري)`}
+          placeholder={kind === "instapay" ? "لينك دفع InstaPay (اختياري) https://ipn.eg/…" : "لينك فودافون كاش (اختياري) http://vf.eg/vfcash?…"}
           className="ltr min-h-12 w-full rounded-xl border border-line bg-white px-3 text-sm focus:border-blue focus:outline-none"
         />
       )}

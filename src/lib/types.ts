@@ -17,6 +17,10 @@ export type Merchant = {
   billing_cycle: BillingCycle;
   /** ISO time the paid period ends; null until the first payment is confirmed. */
   paid_until: string | null;
+  /** QR designer settings (see lib/qr-style); null = defaults. */
+  qr_style?: unknown;
+  /** Payment-page look (see lib/page-theme); null = defaults. */
+  page_theme?: unknown;
 };
 
 export type BillingCycle = "monthly" | "annual";
@@ -56,7 +60,7 @@ export type PublicPage = {
   locked?: false;
   merchant: Pick<
     Merchant,
-    "slug" | "business_name" | "account_holder_name" | "category" | "city" | "logo_url" | "brand_color" | "cta_text" | "plan" | "verified"
+    "slug" | "business_name" | "account_holder_name" | "category" | "city" | "logo_url" | "brand_color" | "cta_text" | "plan" | "verified" | "page_theme"
   >;
   methods: Pick<PaymentMethod, "id" | "kind" | "handle" | "link">[];
   /** Paid add-ons with their settings, keyed by add-on. Only present while active. */

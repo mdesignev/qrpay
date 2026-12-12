@@ -16,6 +16,7 @@ import type {
 import type { SocialSettings } from "@/lib/addons";
 import { inkOn } from "@/lib/color";
 import { getPlans } from "@/lib/data";
+import { LOGO_CLASS, normalizePageTheme, pageBackground } from "@/lib/page-theme";
 import { PAY_T, type Lang } from "@/lib/pay-i18n";
 import type { PublicPage } from "@/lib/types";
 import { CardLinksBlock, CatalogBlock, HoursPill, OfferCard, VcardLink } from "./addon-blocks";
@@ -24,8 +25,21 @@ import { PayPicker } from "./pay-picker";
 import { SocialRow } from "./social-row";
 
 /** The merchant's pay page: header, wallets, and every live add-on in a fixed order. */
-export async function PayView({ page, lang, top }: { page: PublicPage; lang: Lang; top?: React.ReactNode }) {
+export async function PayView({
+  page,
+  lang,
+  top,
+  amount = null,
+  lockAmount = false,
+}: {
+  page: PublicPage;
+  lang: Lang;
+  top?: React.ReactNode;
+  amount?: number | null;
+  lockAmount?: boolean;
+}) {
   const { merchant, methods } = page;
+  const theme = normalizePageTheme(merchant.page_theme);
   const a = page.addons ?? {};
   const bi = a.bilingual as BilingualSettings | undefined;
   const L: Lang = bi ? lang : "ar";
@@ -43,7 +57,7 @@ export async function PayView({ page, lang, top }: { page: PublicPage; lang: Lan
       lang={L}
       dir={t.dir}
       className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col gap-5 pt-10"
-      style={{ background: merchant.brand_color, color: ink }}
+      style={{ background: pageBackground(merchant.brand_color, theme), color: ink }}
     >
       {bi && (
         <Link
@@ -57,9 +71,9 @@ export async function PayView({ page, lang, top }: { page: PublicPage; lang: Lan
       <header className="flex flex-col items-center gap-3 px-5 text-center">
         {merchant.logo_url ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={merchant.logo_url} alt="" className="h-20 w-20 rounded-full bg-white object-contain p-2" />
+          <img src={merchant.logo_url} alt="" className={`h-20 w-20 bg-white object-contain p-2 ${LOGO_CLASS[theme.logoShape]}`} />
         ) : (
-          <span aria-hidden="true" className="flex h-20 w-20 items-center justify-center rounded-full bg-sun font-display text-4xl text-night">
+          <span aria-hidden="true" className={`flex h-20 w-20 items-center justify-center bg-sun font-display text-4xl text-night ${LOGO_CLASS[theme.logoShape]}`}>
             {name.slice(0, 1)}
           </span>
         )}
@@ -70,7 +84,7 @@ export async function PayView({ page, lang, top }: { page: PublicPage; lang: Lan
           ) : (
             <span className="rounded-full border border-current px-3 py-1">{t.unverified}</span>
           )}
-          {merchant.city && L === "ar" && <span>{merchant.city}</span>}
+          {merchant.city && L === "ar" && theme.showCity && <span>{merchant.city}</span>}
         </p>
         {a.hours && <HoursPill s={a.hours as HoursSettings} lang={L} />}
       </header>
@@ -78,7 +92,17 @@ export async function PayView({ page, lang, top }: { page: PublicPage; lang: Lan
       {top}
       {a.offers && <OfferCard s={a.offers as OfferSettings} lang={L} />}
 
-      <PayPicker slug={merchant.slug} methods={methods} holder={holder} cta={cta} ink={ink} lang={L} />
+      <PayPicker
+        slug={merchant.slug}
+        methods={methods}
+        holder={holder}
+        cta={cta}
+        ink={ink}
+        lang={L}
+        theme={theme}
+        amount={amount}
+        lockAmount={lockAmount}
+      />
 
       {a.card_links && <CardLinksBlock s={a.card_links as CardLinksSettings} lang={L} />}
       {a.tips && <TipsBlock s={a.tips as TipsSettings} lang={L} />}
